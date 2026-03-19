@@ -302,7 +302,7 @@ impl TptSvf {
 
 // ─── Filter Envelope ─────────────────────────────────────────────────────────
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FilterEnvPhase {
     Idle,
     Attack,
@@ -326,14 +326,14 @@ pub enum FilterEnvPhase {
 ///
 /// - **Gate**: classic synthesiser behaviour — the sustain phase is held for
 ///   as long as the MIDI note is held, release starts on note-off.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FilterEnvMode {
     #[default]
     Trigger,
     Gate,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct FilterEnvelope {
     pub phase: FilterEnvPhase,
     pub value: f32,

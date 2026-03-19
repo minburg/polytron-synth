@@ -1,5 +1,5 @@
 use nih_plug::prelude::*;
-use polytron_synth::KickSynth;
+use polytron_synth::PolytronSynth;
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
@@ -13,5 +13,5 @@ fn main() {
         args.push("1024".to_string());
     }
 
-    nih_export_standalone_with_args::<KickSynth, _>(args.into_iter());
+    nih_export_standalone_with_args::<PolytronSynth, _>(args.into_iter());
 }

@@ -195,11 +195,9 @@ pub enum PresetEvent {
 /// every field in `preset` to `params`.
 pub fn emit_params_events(cx: &mut EventContext, params: &Arc<KickParams>, preset: &Preset) {
     fn emit<P: Param + Sync + 'static>(cx: &mut EventContext, param: &P, value: P::Plain)
-    where
-        P::Plain: Send + Clone,
+    where P::Plain: Send + Clone,
     {
         let ptr = param.as_ptr();
-        // transmuting to 'static is safe here because we know params outlives the editor
         let param_static: &'static P = unsafe { std::mem::transmute(param) };
         let normalized = param.preview_normalized(value.clone());
         cx.emit(ParamEvent::<P>::BeginSetParameter(param_static));
@@ -209,50 +207,104 @@ pub fn emit_params_events(cx: &mut EventContext, params: &Arc<KickParams>, prese
         cx.emit(ParamEvent::<P>::EndSetParameter(param_static));
         cx.emit(RawParamEvent::EndSetParameter(ptr));
     }
-    emit(cx, &params.tune, preset.tune);
-    emit(cx, &params.waveform, preset.waveform);
-    emit(cx, &params.sweep, preset.sweep);
-    emit(cx, &params.pitch_decay, preset.pitch_decay);
-    emit(cx, &params.drive, preset.drive);
-    emit(cx, &params.drive_model, preset.drive_model);
-    emit(cx, &params.tex_amt, preset.tex_amt);
-    emit(cx, &params.tex_decay, preset.tex_decay);
-    emit(cx, &params.tex_variation, preset.tex_variation);
-    emit(cx, &params.analog_variation, preset.analog_variation);
-    emit(cx, &params.tex_type, preset.tex_type);
-    emit(cx, &params.tex_tone, preset.tex_tone);
-    emit(cx, &params.attack, preset.attack);
-    emit(cx, &params.decay, preset.decay);
-    emit(cx, &params.sustain, preset.sustain);
-    emit(cx, &params.release, preset.release);
-    emit(cx, &params.corrosion_frequency, preset.corrosion_frequency);
-    emit(cx, &params.corrosion_width, preset.corrosion_width);
-    emit(
-        cx,
-        &params.corrosion_noise_blend,
-        preset.corrosion_noise_blend,
-    );
-    emit(cx, &params.corrosion_stereo, preset.corrosion_stereo);
-    emit(cx, &params.corrosion_amount, preset.corrosion_amount);
-    emit(cx, &params.bass_synth_mode, preset.bass_synth_mode);
-    emit(cx, &params.nam_active, preset.nam_active);
-    emit(cx, &params.nam_input_gain, preset.nam_input_gain);
-    emit(cx, &params.output_gain, preset.output_gain);
-    emit(cx, &params.nam_model, preset.nam_model);
-    // Filter params
-    emit(cx, &params.filter_active, preset.filter_active);
-    emit(cx, &params.filter_type, preset.filter_type);
-    emit(cx, &params.filter_position, preset.filter_position);
-    emit(cx, &params.filter_cutoff, preset.filter_cutoff);
-    emit(cx, &params.filter_resonance, preset.filter_resonance);
-    emit(cx, &params.filter_env_amount, preset.filter_env_amount);
-    emit(cx, &params.filter_env_attack, preset.filter_env_attack);
-    emit(cx, &params.filter_env_decay, preset.filter_env_decay);
+    // Global
+    emit(cx, &params.portamento,  preset.portamento);
+    emit(cx, &params.vel_to_level, preset.vel_to_level);
+    // Osc 1
+    emit(cx, &params.osc1_waveform, preset.osc1_waveform);
+    emit(cx, &params.osc1_level,    preset.osc1_level);
+    emit(cx, &params.osc1_coarse,   preset.osc1_coarse);
+    emit(cx, &params.osc1_fine,     preset.osc1_fine);
+    emit(cx, &params.osc1_octave,   preset.osc1_octave);
+    emit(cx, &params.osc1_pan,      preset.osc1_pan);
+    emit(cx, &params.osc1_pw,       preset.osc1_pw);
+    emit(cx, &params.osc1_unison,   preset.osc1_unison);
+    emit(cx, &params.osc1_detune,   preset.osc1_detune);
+    emit(cx, &params.osc1_spread,   preset.osc1_spread);
+    emit(cx, &params.osc1_fm_depth, preset.osc1_fm_depth);
+    // Osc 2
+    emit(cx, &params.osc2_waveform, preset.osc2_waveform);
+    emit(cx, &params.osc2_level,    preset.osc2_level);
+    emit(cx, &params.osc2_coarse,   preset.osc2_coarse);
+    emit(cx, &params.osc2_fine,     preset.osc2_fine);
+    emit(cx, &params.osc2_octave,   preset.osc2_octave);
+    emit(cx, &params.osc2_pan,      preset.osc2_pan);
+    emit(cx, &params.osc2_pw,       preset.osc2_pw);
+    emit(cx, &params.osc2_unison,   preset.osc2_unison);
+    emit(cx, &params.osc2_detune,   preset.osc2_detune);
+    emit(cx, &params.osc2_spread,   preset.osc2_spread);
+    emit(cx, &params.osc2_fm_depth, preset.osc2_fm_depth);
+    // Osc 3
+    emit(cx, &params.osc3_waveform, preset.osc3_waveform);
+    emit(cx, &params.osc3_level,    preset.osc3_level);
+    emit(cx, &params.osc3_coarse,   preset.osc3_coarse);
+    emit(cx, &params.osc3_fine,     preset.osc3_fine);
+    emit(cx, &params.osc3_octave,   preset.osc3_octave);
+    emit(cx, &params.osc3_pan,      preset.osc3_pan);
+    emit(cx, &params.osc3_pw,       preset.osc3_pw);
+    emit(cx, &params.osc3_unison,   preset.osc3_unison);
+    emit(cx, &params.osc3_detune,   preset.osc3_detune);
+    emit(cx, &params.osc3_spread,   preset.osc3_spread);
+    emit(cx, &params.fm_target,     preset.fm_target);
+    // Noise
+    emit(cx, &params.noise_color, preset.noise_color);
+    emit(cx, &params.noise_level, preset.noise_level);
+    emit(cx, &params.noise_tone,  preset.noise_tone);
+    // Amplitude ADSR
+    emit(cx, &params.amp_attack,  preset.amp_attack);
+    emit(cx, &params.amp_decay,   preset.amp_decay);
+    emit(cx, &params.amp_sustain, preset.amp_sustain);
+    emit(cx, &params.amp_release, preset.amp_release);
+    // Mod Envelope
+    emit(cx, &params.mod_env_attack,  preset.mod_env_attack);
+    emit(cx, &params.mod_env_decay,   preset.mod_env_decay);
+    emit(cx, &params.mod_env_sustain, preset.mod_env_sustain);
+    emit(cx, &params.mod_env_release, preset.mod_env_release);
+    emit(cx, &params.mod_env_depth,   preset.mod_env_depth);
+    emit(cx, &params.mod_env_target,  preset.mod_env_target);
+    // LFO 1
+    emit(cx, &params.lfo1_shape,     preset.lfo1_shape);
+    emit(cx, &params.lfo1_rate,      preset.lfo1_rate);
+    emit(cx, &params.lfo1_depth,     preset.lfo1_depth);
+    emit(cx, &params.lfo1_target,    preset.lfo1_target);
+    emit(cx, &params.lfo1_retrigger, preset.lfo1_retrigger);
+    // LFO 2
+    emit(cx, &params.lfo2_shape,     preset.lfo2_shape);
+    emit(cx, &params.lfo2_rate,      preset.lfo2_rate);
+    emit(cx, &params.lfo2_depth,     preset.lfo2_depth);
+    emit(cx, &params.lfo2_target,    preset.lfo2_target);
+    emit(cx, &params.lfo2_retrigger, preset.lfo2_retrigger);
+    // Velocity Mod
+    emit(cx, &params.vel_mod_depth,  preset.vel_mod_depth);
+    emit(cx, &params.vel_mod_target, preset.vel_mod_target);
+    // Filter
+    emit(cx, &params.filter_active,      preset.filter_active);
+    emit(cx, &params.filter_type,        preset.filter_type);
+    emit(cx, &params.filter_style,       preset.filter_style);
+    emit(cx, &params.filter_position,    preset.filter_position);
+    emit(cx, &params.filter_cutoff,      preset.filter_cutoff);
+    emit(cx, &params.filter_resonance,   preset.filter_resonance);
+    emit(cx, &params.filter_env_amount,  preset.filter_env_amount);
+    emit(cx, &params.filter_env_attack,  preset.filter_env_attack);
+    emit(cx, &params.filter_env_decay,   preset.filter_env_decay);
     emit(cx, &params.filter_env_sustain, preset.filter_env_sustain);
     emit(cx, &params.filter_env_release, preset.filter_env_release);
-    emit(cx, &params.filter_drive, preset.filter_drive);
-    emit(cx, &params.filter_key_track, preset.filter_key_track);
-    emit(cx, &params.filter_wet_dry, preset.filter_wet_dry);
+    emit(cx, &params.filter_env_trigger, preset.filter_env_trigger);
+    emit(cx, &params.filter_drive,       preset.filter_drive);
+    emit(cx, &params.filter_key_track,   preset.filter_key_track);
+    emit(cx, &params.filter_wet_dry,     preset.filter_wet_dry);
+    emit(cx, &params.filter_per_voice,   preset.filter_per_voice);
+    // Corrosion
+    emit(cx, &params.corrosion_frequency,   preset.corrosion_frequency);
+    emit(cx, &params.corrosion_width,       preset.corrosion_width);
+    emit(cx, &params.corrosion_noise_blend, preset.corrosion_noise_blend);
+    emit(cx, &params.corrosion_stereo,      preset.corrosion_stereo);
+    emit(cx, &params.corrosion_amount,      preset.corrosion_amount);
+    // NAM + Output
+    emit(cx, &params.nam_active,     preset.nam_active);
+    emit(cx, &params.nam_input_gain, preset.nam_input_gain);
+    emit(cx, &params.nam_model,      preset.nam_model);
+    emit(cx, &params.output_gain,    preset.output_gain);
 }
 // ── Data constructor ─────────────────────────────────────────────────────────────
 impl Data {

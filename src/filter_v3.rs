@@ -153,7 +153,7 @@ fn sat_eval(u: f32, style: FilterStyle) -> f32 {
 /// F(y)  = y − G⁴·sat(u) − σ         (u = driven·(1+k) − k·y)
 /// F'(y) = 1 + G⁴·k·sat'(u)  ≥ 1    → guaranteed convergence
 /// ```
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 struct ZdfLadder {
     /// Integrator states for the 4 TPT one-pole stages.
     s: [f32; 4],
@@ -271,7 +271,7 @@ impl ZdfLadder {
 /// Heuristic Nyquist-damping of resonance is no longer needed: the problem
 /// moves to 88.2 kHz, far above the audible range.  The bilinear frequency-
 /// warp peak-shift artefact is similarly pushed out of band.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 struct LadderOs2x {
     ladder: ZdfLadder,
     /// Previous native-rate input — used for midpoint linear interpolation.
@@ -322,7 +322,7 @@ impl LadderOs2x {
 /// Behaviour identical to `TptSvfV2` — the SVF's implicit structure already
 /// handles its own feedback correctly.  Carried forward unchanged to keep v3
 /// self-contained.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 struct TptSvfV3 {
     ic1eq: f32,
     ic2eq: f32,
@@ -433,7 +433,7 @@ impl Default for CoeffSmoothers {
 /// Drop-in replacement for [`FilterEngineV2`][crate::filter_v2::FilterEngineV2]:
 /// same parameter signatures on `process_stereo` / `process_mono`, same
 /// `FilterStyle` / `FilterType` / `FilterEnvelope` types.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct FilterEngineV3 {
     /// Left ladder channel — runs at 2× native sample rate internally.
     ladder_l: LadderOs2x,
