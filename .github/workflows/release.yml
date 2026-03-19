@@ -1,0 +1,145 @@
+name: Build and Release VST3 / CLAP / AUv2
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact_name: polytron_synth-win-x64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact_name: polytron_synth-macos-universal
+
+    name: Package ${{ matrix.artifact_name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # --- MACOS UNIVERSAL LOGIC ---
+      - name: Add extra targets for macOS universal
+        if: matrix.os == 'macos-latest'
+        run: rustup target add x86_64-apple-darwin
+
+      - name: Build and Bundle (VST3 + CLAP)
+        run: |
+          if [ "${{ matrix.os }}" == "macos-latest" ]; then
+            # Build both architectures
+            cargo build --release --target x86_64-apple-darwin --lib
+            cargo build --release --target aarch64-apple-darwin --lib
+
+            # Generate bundle structure (VST3 + CLAP) using xtask
+            cargo xtask bundle polytron_synth --profile release
+
+            # Stitch VST3 binary into a universal binary with lipo
+            lipo -create \
+              -output target/bundled/polytron_synth.vst3/Contents/MacOS/polytron_synth \
+              target/x86_64-apple-darwin/release/libpolytron_synth.dylib \
+              target/aarch64-apple-darwin/release/libpolytron_synth.dylib
+
+            # Stitch CLAP binary into a universal binary with lipo
+            lipo -create \
+              -output target/bundled/polytron_synth.clap/Contents/MacOS/polytron_synth \
+              target/x86_64-apple-darwin/release/libpolytron_synth.dylib \
+              target/aarch64-apple-darwin/release/libpolytron_synth.dylib
+          else
+            # Windows build (produces both VST3 and CLAP)
+            cargo xtask bundle polytron_synth --profile release
+          fi
+
+      # --- MACOS: Build Audio Unit v2 wrapper via clap-wrapper ---
+      - name: Install CMake and Ninja (macOS)
+        if: matrix.os == 'macos-latest'
+        run: brew install cmake ninja
+
+      - name: Clone clap-wrapper (macOS)
+        if: matrix.os == 'macos-latest'
+        run: git clone --depth 1 --branch v0.14.0 https://github.com/free-audio/clap-wrapper.git /tmp/clap-wrapper
+
+      - name: Build Audio Unit wrapper (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          cmake -G Ninja -B /tmp/au-build cmake/auv2 \
+            -DCLAP_WRAPPER_SOURCE_DIR=/tmp/clap-wrapper \
+            -DCLAP_BINARY_LOCATION="$(pwd)/target/bundled/polytron_synth.clap" \
+            -DPLUGIN_VERSION="${GITHUB_REF_NAME#v}" \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/au-build --config Release
+
+      - name: Copy Audio Unit to bundled directory (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          # The bundle name matches OUTPUT_NAME in cmake/auv2/CMakeLists.txt
+          AU_PATH=$(find /tmp/au-build -name "Polytron Synth.component" -maxdepth 4 | head -1)
+          if [ -z "$AU_PATH" ]; then
+            echo "ERROR: Could not find 'Polytron Synth.component' in /tmp/au-build"
+            exit 1
+          fi
+          echo "Found AU bundle at: $AU_PATH"
+          cp -r "$AU_PATH" target/bundled/
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: target/bundled/
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version from tag
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Zip Artifacts for Release
+        run: |
+          cd artifacts
+          # Zip Windows bundle (VST3 + CLAP)
+          zip -r ../polytron_synth-v${{ steps.get_version.outputs.VERSION }}-win64.zip polytron_synth-win-x64/*
+          # Zip macOS bundle (VST3 + CLAP + AUv2 — preserve symlinks and permissions)
+          zip -ry ../polytron_synth-v${{ steps.get_version.outputs.VERSION }}-macos.zip polytron_synth-macos-universal/*
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            *.zip
+          name: Release v${{ steps.get_version.outputs.VERSION }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
