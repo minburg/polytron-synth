@@ -1,0 +1,658 @@
+/* nih-plug-vizia's theme.css forces :root { background-color: #fafafa } (white).
+   Override it here — style.css is loaded last so this wins. */
+/*:root {*/
+/*    background-color: #1a1a1a;*/
+/*}*/
+
+.main-gui {
+    /*background-color: #1e1e1e;*/
+    background-image: url("background_image.png");
+    background-size: cover;
+}
+
+.main-gui-transparent {
+    background-color: rgba(0, 0, 0, 0.45);
+}
+
+.knob-section {
+    background-color: rgba(40, 12, 85, 0);
+    /*child-space: 50px;*/
+    width: 1s;
+    col-between: 60px;
+    /* This adds padding to the far left and far right of the whole row */
+    child-left: 60px;
+    child-right: 60px;
+    child-bottom: 20px;
+}
+
+.tab-bar {
+    background-color: rgba(40, 12, 85, 0.53);
+
+}
+.osc-class {
+    background-color: rgba(181, 48, 103, 0.53);
+
+    border-radius: 80px;
+    border-width: 3px;
+    border-color: rgb(126, 126, 126);
+
+}
+
+.link-section {
+    /*background-color: rgba(109, 44, 213, 0.78);*/
+
+    width: 1s;
+    col-between: 40px;
+    /* This adds padding to the far left and far right of the whole row */
+    child-left: 100px;
+    child-right: 100px;
+}
+
+.meter-section {
+    background-color: rgba(40, 12, 85, 0);
+    /*child-space: 50px;*/
+    width: 1s;
+    col-between: 40px;
+    /* This adds padding to the far left and far right of the whole row */
+    child-left: 100px;
+    child-right: 100px;
+    /*child-bottom: 20px;*/
+
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: rgba(126, 126, 126, 0);
+}
+
+.vu-meter {
+    background-color: rgba(0, 0, 0, 0.47);
+    color: #c6a863;
+    font-size: 18.0;
+    font-family: "Comfortaa";
+}
+
+.vu-meter-no-text {
+    background-color: rgba(0, 0, 0, 0.47);
+    color: rgba(210, 136, 25, 0);
+    font-size: 18.0;
+    font-family: "Comfortaa";
+}
+
+.title-section {
+    width: 1s;
+    height: 180px;
+}
+
+.header-title {
+    background-color: #614963;
+
+    color: #c6a863;
+    font-size: 45.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.header-version-title {
+    background-color: #614963;
+
+    color: #c6a863;
+    font-size: 16.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.knob-container {
+    width: 1s;
+    /*child_space: 1s;*/
+    /*height: 1s;*/
+    background-color: rgba(0, 0, 0, 0.47);
+    border-radius: 80px;
+    border-width: 3px;
+    border-color: rgb(126, 126, 126);
+}
+
+.portion {
+    width: 1s;
+    background-color: rgba(52, 66, 89, 0);
+    border-width: 0px;
+    border-color: #934aff;
+}
+
+.knob-arc {
+    background-color: #74355C;
+    color: #c6a863;
+}
+
+.knob-hitbox {
+    background-color: rgba(0, 0, 0, 0.5);
+    border-radius: 50%;
+}
+
+.param-label {
+    color: #c6a863;
+    font-size: 28.0;
+    font-family: "Orbitron";
+    background-color: rgba(0, 0, 0, 0.47);
+}
+
+.pentagon-label {
+    color: #74355C;
+    font-size: 28.0;
+    font-family: "Orbitron";
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.adsr-label {
+    color: #c6a863;
+    font-size: 18.0;
+    font-family: "Comfortaa";
+}
+
+.single-knob-label {
+    color: #e6c372;
+    font-size: 15.0;
+    font-family: "Comfortaa";
+}
+
+.single-knob-container {
+    background-color: rgba(255, 79, 79, 0);
+}
+
+.large-center-knob {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.single-knob-arc {
+    background-color: #74355C;
+    color: #c6a863;
+}
+
+.single-knob-hitbox {
+    background-color: rgba(255, 52, 52, 0);
+    /*border-radius: 50%;*/
+}
+
+.vintage-knob {
+    width: 100%;
+    height: 100%;
+    background-color: rgba(123, 20, 152, 0);
+    background-image: url("poti_3_fixed_small.png");
+    background-size: cover;
+}
+
+.vintage-knob-poti1 {
+    width: 100%;
+    height: 100%;
+    background-color: rgba(123, 20, 152, 0);
+    background-image: url("poti_1_fixed_small.png");
+    background-size: cover;
+}
+
+.finetune-section {
+    col-between: 60px;
+    child-left: 400px;
+    child-right: 400px;
+    child-bottom: 20px;
+    child-top: 20px;
+}
+
+.finetune-section-inner {
+    background-color: rgba(0, 0, 0, 0.4);
+    border-radius: 8px;
+    border-width: 3px;
+    border-color: rgba(0, 0, 0, 0.7);
+}
+
+.zone-source {
+    background-color: rgba(0, 0, 0, 0.40);
+    border-radius: 12px;
+    border-color: rgba(198, 168, 99, 0.25);
+    border-width: 1px;
+}
+
+.core-item {
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    border-color: rgba(198, 168, 99, 0.15);
+    border-width: 1px;
+}
+
+.zone-body {
+    background-color: rgba(230, 117, 255, 0);
+    border-radius: 15px;
+    border-width: 3px;
+    border-color: rgba(69, 69, 69, 0);
+}
+
+.zone-mangle {
+    background-color: rgba(230, 117, 255, 0);
+    border-radius: 15px;
+    border-width: 3px;
+    border-color: rgba(69, 69, 69, 0);
+}
+
+.red {
+    background-color: rgba(0, 0, 0, 0);
+    border-radius: 8px;
+    border-width: 3px;
+    border-color: rgba(198, 168, 99, 0);
+}
+
+.blue {
+    background-color: rgba(0, 0, 0, 0);
+    border-radius: 8px;
+    border-width: 3px;
+    border-color: rgba(198, 168, 99, 0);
+}
+
+.green {
+    background-color: rgba(161, 86, 86, 0);
+    border-radius: 8px;
+    border-width: 3px;
+    border-color: rgba(198, 168, 99, 0);
+}
+
+.orange {
+    background-color: rgba(0, 0, 0, 0);
+    border-radius: 8px;
+    border-width: 3px;
+    border-color: rgba(198, 168, 99, 0);
+}
+
+.update-link {
+    /* Make it look clickable */
+    cursor: pointer;
+    color: #c6a863;
+    font-size: 20.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.update-link:hover {
+    background-color: #512540;
+}
+
+.update-link:active {
+    color: #ffffff;
+    /* Flash white when clicked */
+}
+
+.insta-button {
+    background-image: url("insta.png");
+    background-size: cover;
+    width: 35px;
+    height: 35px;
+    cursor: pointer;
+}
+
+.spotify-button {
+    background-image: url("spotify.png");
+    background-size: cover;
+    width: 35px;
+    height: 35px;
+    cursor: pointer;
+}
+
+/*---------------------------------------------------------------*/
+
+.broken-param-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #74355C;
+    color: #c6a863;
+    font-size: 30.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.broken-param-button:hover {
+    background-color: rgba(81, 37, 64, 0.5);
+    color: #c6a863;
+}
+
+.broken-param-button.active {
+    background-color: #d23519;
+    color: #512540;
+}
+
+.broken-param-button.active:hover {
+    background-color: rgba(210, 53, 25, 0.5);
+    color: #fcfcfc;
+}
+
+/*---------------------------------------------------------------*/
+
+.sync-param-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #512540;
+    color: #c6a863;
+    font-size: 30.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.sync-param-button:hover {
+    background-color: rgba(81, 37, 64, 0.5);
+    color: #c6a863;
+}
+
+.sync-param-button.active {
+    background-color: #c6a863;
+    color: #512540;
+}
+
+.sync-param-button.active:hover {
+    background-color: rgba(210, 136, 25, 0.5);
+    color: #512540;
+}
+
+/*---------------------------------------------------------------*/
+
+.distortion-param-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #74355C;
+    color: #d3a9c3;
+
+    border-radius: 15px;
+    font-size: 28.0;
+    /*font-weight: bold;*/
+    font-family: "Orbitron";
+}
+
+.distortion-param-button.active {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: rgba(116, 53, 92, 0.5);
+    color: #d3a9c3;
+
+    border-radius: 15px;
+    font-size: 28.0;
+    /*font-weight: bold;*/
+    font-family: "Orbitron";
+}
+
+
+.scale-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #614963;
+    color: #c6a863;
+
+    border-radius: 5px;
+    font-size: 20.0;
+    /*font-weight: bold;*/
+    font-family: "Orbitron";
+}
+
+
+.switch-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #74355C;
+    color: #d3a9c3;
+
+    border-radius: 15px;
+    font-size: 20.0;
+    /*font-weight: bold;*/
+    font-family: "Comfortaa";
+}
+
+.switch-button:hover {
+    background-color: rgba(116, 53, 92, 0.5);
+    color: #d3a9c3;
+}
+
+.switch-button.active {
+    background-color: #d3a9c3;
+    color: #74355C;
+}
+
+.switch-button.active:hover {
+    background-color: rgba(211, 169, 195, 0.5);
+    color: #74355C;
+}
+
+
+
+.filter-button {
+    border-width: 1px;
+    border-color: #000000;
+
+    background-color: #74355C;
+    color: #d3a9c3;
+
+    border-radius: 2px;
+    font-size: 20.0;
+    /*font-weight: bold;*/
+    font-family: "Comfortaa";
+}
+
+.filter-button:hover {
+    background-color: rgba(116, 53, 92, 0.5);
+    color: #d3a9c3;
+}
+
+.filter-button.active {
+    background-color: #d3a9c3;
+    color: #74355C;
+}
+
+.filter-button.active:hover {
+    background-color: rgba(211, 169, 195, 0.5);
+    color: #74355C;
+}
+
+/*---------------------------------------------------------------------------------------------------------*/
+
+.nam-status-label {
+    font-size: 20.0;
+    font-family: "Orbitron";
+    color: #888888;
+}
+
+.nam-status-label.success {
+    color: #44ff44;
+    text-shadow: 0px 0px 5px #44ff44;
+}
+
+.nam-status-label.error {
+    color: #ff4444;
+    text-shadow: 0px 0px 5px #ff4444;
+}
+
+.vertical-param-slider {
+    background-color: rgba(0, 0, 0, 0.4);
+    border-color: #c6a863;
+    border-width: 2px;
+    border-radius: 4px;
+    min-height: 100px;
+    min-width: 20px;
+}
+
+.vertical-param-slider .fill {
+    background-color: #74355C;
+    border-radius: 2px;
+}
+
+.vertical-param-slider .fill--modulation {
+    background-color: rgba(198, 168, 99, 0.3);
+}
+
+.vertical-param-slider .value {
+    color: #c6a863;
+    font-size: 14px;
+    font-family: "Comfortaa";
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.vertical-param-slider:hover {
+    border-color: #ffffff;
+}
+
+.vertical-param-slider:active {
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
+/* Preset UI */
+.preset-header {
+    background-color: rgba(179, 84, 84, 0);
+    border-radius: 10px;
+    padding: 10px;
+}
+
+.preset-label {
+    color: #c6a863;
+    font-size: 20.0;
+    font-family: "Comfortaa";
+}
+
+.preset-dropdown {
+    background-color: #2a2a2a;
+    /*color: #e6c372;*/
+    font-family: "Comfortaa";
+    font-size: 16.0;
+    /*border-radius: 4px;*/
+    /*border-color: #c6a863;*/
+    border-width: 0px;
+}
+
+.preset-dropdown:hover {
+    /*border-color: #ffffff;*/
+    /*background-color: #74355C;*/
+    /*color: #f18383;*/
+}
+
+.preset-button {
+    background-color: #74355C;
+    color: #c6a863;
+    font-family: "Comfortaa";
+    font-size: 16.0;
+    border-radius: 4px;
+    min-width: 60px;
+    height: 30px;
+}
+
+.preset-button:hover {
+    /*background-color: rgba(116, 53, 92, 0.7);*/
+
+    background-color: #74355C;
+    color: #f18383;
+}
+
+.preset-button:active {
+    background-color: #c6a863;
+    color: #74355C;
+}
+
+/* PickList Styling */
+
+picklist {
+    background-color: #74355C;
+    color: #f18383;
+
+    border-color: #c6a863;
+    border-width: 1px;
+    border-radius: 4px;
+    font-family: "Comfortaa";
+    font-size: 14.0;
+    min-height: 30px;
+}
+
+picklist:hover {
+    border-color: #ef3939;
+    background-color: #74355C;
+    color: #f18383;
+}
+
+picklist .icon {
+    color: #c6a863;
+}
+
+/* vizia's dark_theme.css gives every dropdown a #282828 background, which looks
+   light/white against the near-black plugin UI. Make it transparent so only
+   picklist's own background is visible. */
+picklist dropdown {
+    background-color: transparent;
+    border-width: 0px;
+}
+
+.dropdown-convolution {
+    background-color: transparent;
+    border-width: 0px;
+}
+
+picklist popup {
+    background-color: #2a2a2a;
+    border-color: #c6a863;
+    border-width: 1px;
+    border-radius: 4px;
+    child-space: 5px;
+}
+
+picklist popup label {
+    color: #e6c372;
+    font-family: "Comfortaa";
+    child-left: 5px;
+    child-right: 5px;
+}
+
+picklist popup label:hover {
+    background-color: #74355C;
+    color: #f18383;
+}
+
+picklist popup label:checked {
+    background-color: #512540;
+    color: #c6a863;
+}
+
+/* nih-plug-vizia's theme.css hardcodes scrollview scrollbar { background-color: #dadada }
+   which shows as a bright white bar. Override it inside the picklist popup. */
+picklist popup scrollview scrollbar {
+    background-color: #1a1a1a;
+    border-radius: 2px;
+}
+
+picklist popup scrollview scrollbar .thumb {
+    background-color: #74355C;
+    border-radius: 2px;
+    min-width: 6px;
+    min-height: 20px;
+    transition: background-color 100ms;
+}
+
+picklist popup scrollview scrollbar .thumb:hover {
+    background-color: #c6a863;
+    transition: background-color 100ms;
+}
+
+/* ── Filter Section ───────────────────────────────────────────────────────── */
+
+.filter-section {
+    background-color: rgba(0, 0, 0, 0.40);
+    border-radius: 12px;
+    border-color: rgba(198, 168, 99, 0.25);
+    border-width: 1px;
+    col-between: 8px;
+    child-left: 12px;
+    child-right: 12px;
+    child-top: 8px;
+    child-bottom: 8px;
+}
+
+.filter-ctrl-group {
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    border-color: rgba(198, 168, 99, 0.15);
+    border-width: 1px;
+    child-space: 8px;
+    col-between: 4px;
+}
+

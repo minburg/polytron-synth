@@ -14,7 +14,7 @@ use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
 use nih_plug_vizia::widgets::{ParamEvent, RawParamEvent};
 
-use crate::params::KickParams;
+use crate::params::PolytronParams;
 
 // ── DebugWrapper ────────────────────────────────────────────────────────────────
 
@@ -91,14 +91,14 @@ pub fn create_toggle_button<'a, L, F>(
     cx: &'a mut Context,
     label_text: &'static str,
     lens: L,
-    params: &Arc<KickParams>,
+    params: &Arc<PolytronParams>,
     selector: F,
     class: &str,
     toggle_class: &str,
 ) -> Handle<'a, DebugWrapper>
 where
     L: Lens<Target = bool> + Copy + 'static + Send + Sync,
-    F: 'static + Clone + Fn(&KickParams) -> &BoolParam + Send + Sync,
+    F: 'static + Clone + Fn(&PolytronParams) -> &BoolParam + Send + Sync,
 {
     let params_arc = params.clone();
     let selector = selector.clone();
@@ -156,14 +156,14 @@ pub fn create_trigger_button<'a, L, F>(
     cx: &'a mut Context,
     label_text: &'static str,
     lens: L,
-    params: &Arc<KickParams>,
+    params: &Arc<PolytronParams>,
     selector: F,
     class: &str,
     toggle_class: &str,
 ) -> Handle<'a, VStack>
 where
     L: Lens<Target = bool> + Copy + 'static + Send + Sync,
-    F: 'static + Clone + Fn(&KickParams) -> &BoolParam + Send + Sync,
+    F: 'static + Clone + Fn(&PolytronParams) -> &BoolParam + Send + Sync,
 {
     let params_arc = params.clone();
     let selector = selector.clone();

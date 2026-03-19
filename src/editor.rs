@@ -16,8 +16,8 @@ use nih_plug_vizia::vizia::image::load_from_memory;
 use nih_plug_vizia::vizia::prelude::*;
 use nih_plug_vizia::{create_vizia_editor, ViziaState, ViziaTheming};
 use std::sync::Arc;
-
-use crate::params::KickParams;
+use nih_plug_vizia::widgets::ResizeHandle;
+use crate::params::PolytronParams;
 
 // ── Submodules ──────────────────────────────────────────────────────────────────
 
@@ -51,7 +51,7 @@ const SPOTIFY_ICON_BYTES: &[u8] =
 
 /// Build and return the editor instance.
 pub(crate) fn create(
-    params: Arc<KickParams>,
+    params: Arc<PolytronParams>,
     peak_meter_l: Arc<AtomicF32>,
     peak_meter_r: Arc<AtomicF32>,
     editor_state: Arc<ViziaState>,
@@ -77,6 +77,9 @@ pub(crate) fn create(
             .build(cx);
 
         panels::build_main_layout(&params, cx);
+
+        ResizeHandle::new(cx);
+        
     })
 }
 

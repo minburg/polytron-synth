@@ -127,7 +127,7 @@ fn default_detune()            -> f32 { 10.0 }
 fn default_spread()            -> f32 { 0.7 }
 fn default_noise_tone()        -> f32 { 20_000.0 }
 fn default_amp_attack()        -> f32 { 2.0 }
-fn default_amp_decay()         -> f32 { 300.0 }
+fn default_amp_decay()         -> f32 { 150.0 }
 fn default_amp_sustain()       -> f32 { 0.7 }
 fn default_mod_attack()        -> f32 { 1.0 }
 fn default_mod_decay()         -> f32 { 500.0 }
@@ -196,7 +196,7 @@ impl Default for Preset {
             fm_target: FmTargetParam::Off,
             noise_color: NoiseColorParam::White,
             noise_level: 0.0, noise_tone: 20_000.0,
-            amp_attack: 2.0, amp_decay: 300.0, amp_sustain: 0.7, amp_release: 300.0,
+            amp_attack: 2.0, amp_decay: 150.0, amp_sustain: 0.7, amp_release: 300.0,
             mod_env_attack: 1.0, mod_env_decay: 500.0, mod_env_sustain: 0.0,
             mod_env_release: 100.0, mod_env_depth: 1.0,
             mod_env_target: ModTargetParam::FilterCutoff,

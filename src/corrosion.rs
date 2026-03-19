@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use crate::params::KickParams;
+use crate::params::PolytronParams;
 use crate::params::log_scale;
 
 // ── Internal state ──────────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ pub fn apply(
     driven: f32,
     corr_amount: f32,
     corrosion: &RefCell<CorrosionState>,
-    kick_params: &Arc<KickParams>,
+    kick_params: &Arc<PolytronParams>,
 ) -> (f32, f32) {
     if corr_amount > 0.0 {
         let corr_freq_norm = kick_params.corrosion_frequency.smoothed.next();

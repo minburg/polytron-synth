@@ -15,12 +15,12 @@ use std::sync::Arc;
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
 use nih_plug_vizia::widgets::{ParamEvent, RawParamEvent};
-use crate::params::KickParams;
+use crate::params::PolytronParams;
 use crate::presets::{self, Preset, PresetOrigin};
 // ── Model ───────────────────────────────────────────────────────────────────────
 #[derive(Lens)]
 pub struct Data {
-    pub params: Arc<KickParams>,
+    pub params: Arc<PolytronParams>,
     pub peak_meter_l: Arc<AtomicF32>,
     pub peak_meter_r: Arc<AtomicF32>,
     pub factory_presets: Vec<Preset>,
@@ -193,7 +193,7 @@ pub enum PresetEvent {
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 /// Emit the full set of nih-plug parameter-change events required to apply
 /// every field in `preset` to `params`.
-pub fn emit_params_events(cx: &mut EventContext, params: &Arc<KickParams>, preset: &Preset) {
+pub fn emit_params_events(cx: &mut EventContext, params: &Arc<PolytronParams>, preset: &Preset) {
     fn emit<P: Param + Sync + 'static>(cx: &mut EventContext, param: &P, value: P::Plain)
     where P::Plain: Send + Clone,
     {
@@ -309,7 +309,7 @@ pub fn emit_params_events(cx: &mut EventContext, params: &Arc<KickParams>, prese
 // ── Data constructor ─────────────────────────────────────────────────────────────
 impl Data {
     pub fn new(
-        params: Arc<KickParams>,
+        params: Arc<PolytronParams>,
         peak_meter_l: Arc<AtomicF32>,
         peak_meter_r: Arc<AtomicF32>,
     ) -> Self {

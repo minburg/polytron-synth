@@ -93,10 +93,9 @@ pub enum ModTargetParam {
     #[name = "Amp"]       Amplitude,
     #[name = "Pan"]       Pan,
 }
-// -- KickParams (Polytron) -----------------------------------------------------
-// TODO: rename to PolytronParams once all downstream references are updated.
+// -- PolytronParams (Polytron) -----------------------------------------------------
 #[derive(Params)]
-pub struct KickParams {
+pub struct PolytronParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<ViziaState>,
     // Trigger
@@ -208,7 +207,7 @@ pub struct KickParams {
     // Output
     #[id = "output_gain"]  pub output_gain: FloatParam,
 }
-impl KickParams {
+impl PolytronParams {
     pub fn get_current_preset(&self) -> crate::presets::Preset {
         crate::presets::Preset {
             name: "Custom".to_string(),
@@ -303,10 +302,11 @@ impl KickParams {
         }
     }
 }
-impl Default for KickParams {
+impl Default for PolytronParams {
     fn default() -> Self {
         Self {
-            editor_state: ViziaState::new_with_default_scale_factor(|| (1400, 900), 1.0),
+            // window scale factor pixels
+            editor_state: ViziaState::new_with_default_scale_factor(|| (1600, 1200), 1.0),
             trigger:     BoolParam::new("Trigger", false),
             gui_trigger: AtomicU32::new(0),
             gui_release: AtomicU32::new(0),
@@ -322,7 +322,7 @@ impl Default for KickParams {
             osc1_waveform: EnumParam::new("Osc1 Wave", OscWaveformParam::Saw),
             osc1_level: FloatParam::new("Osc1 Level", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc1_coarse: FloatParam::new("Osc1 Semi", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 })
                 .with_unit(" st").with_value_to_string(formatters::v2s_f32_rounded(1)),
             osc1_fine: FloatParam::new("Osc1 Fine", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 })
@@ -330,7 +330,7 @@ impl Default for KickParams {
             osc1_octave: IntParam::new("Osc1 Oct", 0, IntRange::Linear { min: -2, max: 2 }),
             osc1_pan: FloatParam::new("Osc1 Pan", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc1_pw: FloatParam::new("Osc1 PW", 0.5, FloatRange::Linear { min: 0.05, max: 0.95 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_smoother(SmoothingStyle::Linear(5.0)),
@@ -346,7 +346,7 @@ impl Default for KickParams {
             osc2_waveform: EnumParam::new("Osc2 Wave", OscWaveformParam::Saw),
             osc2_level: FloatParam::new("Osc2 Level", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc2_coarse: FloatParam::new("Osc2 Semi", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 })
                 .with_unit(" st").with_value_to_string(formatters::v2s_f32_rounded(1)),
             osc2_fine: FloatParam::new("Osc2 Fine", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 })
@@ -354,7 +354,7 @@ impl Default for KickParams {
             osc2_octave: IntParam::new("Osc2 Oct", 0, IntRange::Linear { min: -2, max: 2 }),
             osc2_pan: FloatParam::new("Osc2 Pan", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc2_pw: FloatParam::new("Osc2 PW", 0.5, FloatRange::Linear { min: 0.05, max: 0.95 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_smoother(SmoothingStyle::Linear(5.0)),
@@ -370,7 +370,7 @@ impl Default for KickParams {
             osc3_waveform: EnumParam::new("Osc3 Wave", OscWaveformParam::Sine),
             osc3_level: FloatParam::new("Osc3 Level", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc3_coarse: FloatParam::new("Osc3 Semi", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 })
                 .with_unit(" st").with_value_to_string(formatters::v2s_f32_rounded(1)),
             osc3_fine: FloatParam::new("Osc3 Fine", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 })
@@ -378,7 +378,7 @@ impl Default for KickParams {
             osc3_octave: IntParam::new("Osc3 Oct", 0, IntRange::Linear { min: -2, max: 2 }),
             osc3_pan: FloatParam::new("Osc3 Pan", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             osc3_pw: FloatParam::new("Osc3 PW", 0.5, FloatRange::Linear { min: 0.05, max: 0.95 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_smoother(SmoothingStyle::Linear(5.0)),
@@ -392,7 +392,7 @@ impl Default for KickParams {
             noise_color: EnumParam::new("Noise Color", NoiseColorParam::White),
             noise_level: FloatParam::new("Noise Level", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             noise_tone: FloatParam::new(
                 "Noise Tone", 20_000.0,
                 FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) },
@@ -400,17 +400,17 @@ impl Default for KickParams {
              .with_smoother(SmoothingStyle::Logarithmic(20.0)),
             // Amplitude ADSR
             amp_attack: FloatParam::new(
-                "Amp A", 2.0,
+                "Amp A", 45.0,
                 FloatRange::Skewed { min: 0.1, max: 5000.0, factor: FloatRange::skew_factor(-2.0) },
             ).with_unit(" ms").with_value_to_string(formatters::v2s_f32_rounded(1)),
             amp_decay: FloatParam::new(
-                "Amp D", 300.0,
+                "Amp D", 50.0,
                 FloatRange::Skewed { min: 1.0, max: 10000.0, factor: FloatRange::skew_factor(-2.0) },
             ).with_unit(" ms").with_value_to_string(formatters::v2s_f32_rounded(0)),
-            amp_sustain: FloatParam::new("Amp S", 0.7, FloatRange::Linear { min: 0.0, max: 1.0 })
+            amp_sustain: FloatParam::new("Amp S", 0.2, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit("%").with_value_to_string(formatters::v2s_f32_percentage(0)),
             amp_release: FloatParam::new(
-                "Amp R", 300.0,
+                "Amp R", 100.0,
                 FloatRange::Skewed { min: 1.0, max: 10000.0, factor: FloatRange::skew_factor(-2.0) },
             ).with_unit(" ms").with_value_to_string(formatters::v2s_f32_rounded(0)),
             // Mod Envelope
@@ -430,7 +430,7 @@ impl Default for KickParams {
             ).with_unit(" ms").with_value_to_string(formatters::v2s_f32_rounded(0)),
             mod_env_depth: FloatParam::new("Mod Depth", 1.0, FloatRange::Linear { min: -4.0, max: 4.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             mod_env_target: EnumParam::new("Mod Target", ModTargetParam::FilterCutoff),
             // LFO 1
             lfo1_shape: EnumParam::new("LFO1 Shape", LfoShapeParam::Sine),
@@ -440,7 +440,7 @@ impl Default for KickParams {
             ).with_unit(" Hz").with_value_to_string(formatters::v2s_f32_rounded(2)),
             lfo1_depth: FloatParam::new("LFO1 Depth", 0.0, FloatRange::Linear { min: 0.0, max: 4.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             lfo1_target:    EnumParam::new("LFO1 Target",  ModTargetParam::AllOscPitch),
             lfo1_retrigger: BoolParam::new("LFO1 Retrig",  false),
             // LFO 2
@@ -451,7 +451,7 @@ impl Default for KickParams {
             ).with_unit(" Hz").with_value_to_string(formatters::v2s_f32_rounded(2)),
             lfo2_depth: FloatParam::new("LFO2 Depth", 0.0, FloatRange::Linear { min: 0.0, max: 4.0 })
                 .with_value_to_string(formatters::v2s_f32_rounded(2))
-                .with_smoother(SmoothingStyle::Linear(10.0)),
+                .with_smoother(SmoothingStyle::Linear(3.0)),
             lfo2_target:    EnumParam::new("LFO2 Target",  ModTargetParam::FilterCutoff),
             lfo2_retrigger: BoolParam::new("LFO2 Retrig",  false),
             // Velocity Mod

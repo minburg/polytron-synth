@@ -76,7 +76,7 @@ mod voice;
 mod nam;
 // ── Re-exports ────────────────────────────────────────────────────────────────
 pub use filter_v3::{FilterPosition, FilterStyle, FilterType};
-pub use params::{KickParams, NamModel};
+pub use params::{PolytronParams, NamModel};
 use params::{OscWaveformParam, NoiseColorParam, LfoShapeParam, FmTargetParam, ModTargetParam};
 use corrosion::CorrosionState;
 use filter_v3::FilterEngineV3;
@@ -1124,7 +1124,7 @@ impl Default for PolyRenderParams {
             osc3_unison_count: 1, osc3_unison_detune_cents: 0.0, osc3_unison_spread: 0.0,
             fm_target: FmTarget::Off,
             noise_color: NoiseColor::White, noise_level: 0.0, noise_tone_hz: 0.0,
-            amp_attack_s: 0.002, amp_decay_s: 0.3, amp_sustain: 0.7, amp_release_s: 0.3,
+            amp_attack_s: 33.0, amp_decay_s: 47.0, amp_sustain: 0.2, amp_release_s: 0.15,
             mod_env_attack_s: 0.001, mod_env_decay_s: 0.5,
             mod_env_sustain: 0.0, mod_env_release_s: 0.1,
             mod_env_depth: 1.0, mod_env_target: ModTarget::FilterCutoff,
@@ -1182,7 +1182,7 @@ fn model_reference_trim_db(model: NamModel) -> f32 {
 ///       per-oscillator, LFO, mod-matrix, and polyphony parameters are defined.
 pub struct PolytronSynth {
     // TODO: Arc<PolytronParams>
-    params: Arc<KickParams>,
+    params: Arc<PolytronParams>,
     sample_rate: f32,
     voice_pool: VoicePool,
     /// Shared additive wavetable — frame 0: sawtooth harmonics 1-32.
@@ -1211,12 +1211,12 @@ pub struct PolytronSynth {
     /// Pre-allocated work buffers — no heap alloc in the audio thread.
     mono_buffer:       Vec<f32>,
     nam_output_buffer: Vec<f32>,
-    /// Debug-only: auto-trigger an Asus9- chord at 105 BPM for testing.
+    /// Debug-only: Giant Steps chord progression — seconds elapsed in current chord.
     #[cfg(debug_assertions)]
     debug_phase: f32,
-    /// Countdown in samples until the chord is released.
+    /// Current index into the debug chord progression (wraps around on loop).
     #[cfg(debug_assertions)]
-    debug_release_timer: f32,
+    debug_chord_index: usize,
 }
 impl Default for PolytronSynth {
     fn default() -> Self {
@@ -1238,7 +1238,7 @@ impl Default for PolytronSynth {
         if max_val > 0.0 { wavetable.iter_mut().for_each(|s| *s /= max_val); }
         let corrosion_buf = 2048usize;
         Self {
-            params: Arc::new(KickParams::default()),
+            params: Arc::new(PolytronParams::default()),
             sample_rate: 44100.0,
             voice_pool: VoicePool::default(),
             wavetable,
@@ -1267,9 +1267,9 @@ impl Default for PolytronSynth {
             mono_buffer:       Vec::with_capacity(2048),
             nam_output_buffer: Vec::with_capacity(2048),
             #[cfg(debug_assertions)]
-            debug_phase: 0.0,
+            debug_phase: 999.0,        // large → fires first chord transition on sample 0
             #[cfg(debug_assertions)]
-            debug_release_timer: 0.0,
+            debug_chord_index: 25,     // (25 + 1) % 26 == 0 → starts at Bmaj7
         }
     }
 }
@@ -1374,7 +1374,7 @@ impl Plugin for PolytronSynth {
             }
         }
         // 1. Snapshot render params once per block.
-        self.snapshot_render_params();
+        self.snapshot_render_params(num_samples);
         self.render_params.pitch_bend_semitones = self.pitch_bend_semitones;
         // Clear stale filter state on topology change.
         let ft = self.render_params.filter_type;
@@ -1392,31 +1392,66 @@ impl Plugin for PolytronSynth {
                 self.handle_midi_event(event);
                 next_event = ctx.next_event();
             }
-            // Debug: auto-trigger an Asus9- chord every beat at 105 BPM,
-            // held for one eighth note.  Chord tones: A2 D3 E3 G3 B3.
+            // Debug: cycle through the Giant Steps chord progression at 95 BPM.
+            // Length 1 = one eighth note; chords loop indefinitely.
             #[cfg(debug_assertions)]
             {
-                const BPM: f32 = 95.0;
-                // Quarter-note period in seconds.
-                let beat_period   = 60.0 / BPM;
-                // Eighth-note hold in samples.
-                let hold_samples  = (beat_period / 2.0) * self.sample_rate;
+                const BPM: f32 = 45.0;
+                // Duration of one eighth note in seconds.
+                let eighth_period = 30.0 / BPM;
+
+                // Giant Steps progression — (midi_notes, length_in_eighths).
+                // Voicings: root-3rd-5th-7th, centred around the 3rd/4th octave.
+                const PROGRESSION: &[([u8; 4], u32)] = &[
+                    ([59, 63, 66, 70], 1),  // Bmaj7
+                    ([50, 54, 57, 60], 1),  // D7
+                    ([55, 59, 62, 66], 1),  // Gmaj7
+                    ([58, 62, 65, 68], 1),  // Bb7
+                    ([63, 67, 70, 74], 2),  // Ebmaj7
+                    ([57, 60, 64, 67], 1),  // Am7
+                    ([50, 54, 57, 60], 1),  // D7
+                    ([55, 59, 62, 66], 1),  // Gmaj7
+                    ([58, 62, 65, 68], 1),  // Bb7
+                    ([63, 67, 70, 74], 1),  // Ebmaj7
+                    ([54, 58, 61, 64], 1),  // F#7
+                    ([59, 63, 66, 70], 2),  // Bmaj7
+                    ([53, 56, 60, 63], 1),  // Fm7
+                    ([58, 62, 65, 68], 1),  // Bb7
+                    ([63, 67, 70, 74], 2),  // Ebmaj7
+                    ([57, 60, 64, 67], 1),  // Am7
+                    ([50, 54, 57, 60], 1),  // D7
+                    ([55, 59, 62, 66], 2),  // Gmaj7
+                    ([61, 64, 68, 71], 1),  // C#m7
+                    ([54, 58, 61, 64], 1),  // F#7
+                    ([59, 63, 66, 70], 2),  // Bmaj7
+                    ([53, 56, 60, 63], 1),  // Fm7
+                    ([58, 62, 65, 68], 1),  // Bb7
+                    ([63, 67, 70, 74], 2),  // Ebmaj7
+                    ([61, 64, 68, 71], 1),  // C#m7
+                    ([54, 58, 61, 64], 1),  // F#7
+                ];
+
+                let (chord_notes, chord_len) = PROGRESSION[self.debug_chord_index];
+                let chord_duration = eighth_period * chord_len as f32;
 
                 self.debug_phase += 1.0 / self.sample_rate;
-                if self.debug_phase >= beat_period {
-                    self.debug_phase -= beat_period;
-                    // Trigger all Asus9- chord notes: A2, D3, E3, G3, B3.
-                    for &note in &[57u8, 62, 64, 67, 71] {
-                        self.voice_pool.note_on(note, 0.8, self.sample_rate, 0.0);
+
+                if self.debug_phase >= chord_duration / 3.0 {
+                    // Release the outgoing chord.
+                    for &note in chord_notes.iter() {
+                        self.voice_pool.note_off(note);
                     }
-                    self.debug_release_timer = hold_samples;
                 }
-                if self.debug_release_timer > 0.0 {
-                    self.debug_release_timer -= 1.0;
-                    if self.debug_release_timer <= 0.0 {
-                        for &note in &[45u8, 50, 52, 55, 59] {
-                            self.voice_pool.note_off(note);
-                        }
+
+                if self.debug_phase >= chord_duration {
+                    // Advance to the next chord, wrapping around.
+                    self.debug_chord_index = (self.debug_chord_index + 1) % PROGRESSION.len();
+                    // Carry the fractional overshoot so tempo stays accurate.
+                    self.debug_phase -= chord_duration;
+                    // Trigger the incoming chord.
+                    let (new_notes, _) = PROGRESSION[self.debug_chord_index];
+                    for &note in new_notes.iter() {
+                        self.voice_pool.note_on(note, 0.8, self.sample_rate, 0.0);
                     }
                 }
             }
@@ -1567,81 +1602,86 @@ impl PolytronSynth {
     ///
     /// Uses KickParams for any fields that already exist there; everything else
     /// is defaulted until PolytronParams is implemented.
-    fn snapshot_render_params(&mut self) {
+    /// `num_samples` is the current buffer size. Passing it here lets every
+    /// smoother advance by the correct number of sample-steps so that e.g. a
+    /// `SmoothingStyle::Linear(10.0)` smoother truly resolves in ~10 ms
+    /// regardless of host buffer size, rather than one step per block.
+    fn snapshot_render_params(&mut self, num_samples: usize) {
+        let steps = num_samples as u32;
         let p  = &self.params;
         let rp = &mut self.render_params;
         // Global
-        rp.portamento_s      = p.portamento.smoothed.next() / 1000.0;
-        rp.vel_to_level      = p.vel_to_level.smoothed.next();
-        rp.output_gain       = util::db_to_gain_fast(p.output_gain.smoothed.next());
+        rp.portamento_s      = p.portamento.smoothed.next_step(steps) / 1000.0;
+        rp.vel_to_level      = p.vel_to_level.smoothed.next_step(steps);
+        rp.output_gain       = util::db_to_gain_fast(p.output_gain.smoothed.next_step(steps));
         rp.nam_active        = p.nam_active.value();
-        rp.nam_input_gain_db = p.nam_input_gain.smoothed.next();
+        rp.nam_input_gain_db = p.nam_input_gain.smoothed.next_step(steps);
         // Oscillator 1
         rp.osc1_waveform            = waveform_from_param(p.osc1_waveform.value());
-        rp.osc1_level               = p.osc1_level.smoothed.next();
-        rp.osc1_coarse              = p.osc1_coarse.smoothed.next();
-        rp.osc1_fine                = p.osc1_fine.smoothed.next();
+        rp.osc1_level               = p.osc1_level.smoothed.next_step(steps);
+        rp.osc1_coarse              = p.osc1_coarse.smoothed.next_step(steps);
+        rp.osc1_fine                = p.osc1_fine.smoothed.next_step(steps);
         rp.osc1_octave              = p.osc1_octave.value();
-        rp.osc1_pan                 = p.osc1_pan.smoothed.next();
-        rp.osc1_pw                  = p.osc1_pw.smoothed.next();
+        rp.osc1_pan                 = p.osc1_pan.smoothed.next_step(steps);
+        rp.osc1_pw                  = p.osc1_pw.smoothed.next_step(steps);
         rp.osc1_unison_count        = p.osc1_unison.value() as usize;
-        rp.osc1_unison_detune_cents = p.osc1_detune.smoothed.next();
-        rp.osc1_unison_spread       = p.osc1_spread.smoothed.next();
-        rp.osc1_fm_depth            = p.osc1_fm_depth.smoothed.next();
+        rp.osc1_unison_detune_cents = p.osc1_detune.smoothed.next_step(steps);
+        rp.osc1_unison_spread       = p.osc1_spread.smoothed.next_step(steps);
+        rp.osc1_fm_depth            = p.osc1_fm_depth.smoothed.next_step(steps);
         // Oscillator 2
         rp.osc2_waveform            = waveform_from_param(p.osc2_waveform.value());
-        rp.osc2_level               = p.osc2_level.smoothed.next();
-        rp.osc2_coarse              = p.osc2_coarse.smoothed.next();
-        rp.osc2_fine                = p.osc2_fine.smoothed.next();
+        rp.osc2_level               = p.osc2_level.smoothed.next_step(steps);
+        rp.osc2_coarse              = p.osc2_coarse.smoothed.next_step(steps);
+        rp.osc2_fine                = p.osc2_fine.smoothed.next_step(steps);
         rp.osc2_octave              = p.osc2_octave.value();
-        rp.osc2_pan                 = p.osc2_pan.smoothed.next();
-        rp.osc2_pw                  = p.osc2_pw.smoothed.next();
+        rp.osc2_pan                 = p.osc2_pan.smoothed.next_step(steps);
+        rp.osc2_pw                  = p.osc2_pw.smoothed.next_step(steps);
         rp.osc2_unison_count        = p.osc2_unison.value() as usize;
-        rp.osc2_unison_detune_cents = p.osc2_detune.smoothed.next();
-        rp.osc2_unison_spread       = p.osc2_spread.smoothed.next();
-        rp.osc2_fm_depth            = p.osc2_fm_depth.smoothed.next();
+        rp.osc2_unison_detune_cents = p.osc2_detune.smoothed.next_step(steps);
+        rp.osc2_unison_spread       = p.osc2_spread.smoothed.next_step(steps);
+        rp.osc2_fm_depth            = p.osc2_fm_depth.smoothed.next_step(steps);
         // Oscillator 3 (FM source)
         rp.osc3_waveform            = waveform_from_param(p.osc3_waveform.value());
-        rp.osc3_level               = p.osc3_level.smoothed.next();
-        rp.osc3_coarse              = p.osc3_coarse.smoothed.next();
-        rp.osc3_fine                = p.osc3_fine.smoothed.next();
+        rp.osc3_level               = p.osc3_level.smoothed.next_step(steps);
+        rp.osc3_coarse              = p.osc3_coarse.smoothed.next_step(steps);
+        rp.osc3_fine                = p.osc3_fine.smoothed.next_step(steps);
         rp.osc3_octave              = p.osc3_octave.value();
-        rp.osc3_pan                 = p.osc3_pan.smoothed.next();
-        rp.osc3_pw                  = p.osc3_pw.smoothed.next();
+        rp.osc3_pan                 = p.osc3_pan.smoothed.next_step(steps);
+        rp.osc3_pw                  = p.osc3_pw.smoothed.next_step(steps);
         rp.osc3_unison_count        = p.osc3_unison.value() as usize;
-        rp.osc3_unison_detune_cents = p.osc3_detune.smoothed.next();
-        rp.osc3_unison_spread       = p.osc3_spread.smoothed.next();
+        rp.osc3_unison_detune_cents = p.osc3_detune.smoothed.next_step(steps);
+        rp.osc3_unison_spread       = p.osc3_spread.smoothed.next_step(steps);
         rp.fm_target                = fm_target_from_param(p.fm_target.value());
         // Noise
         rp.noise_color   = noise_color_from_param(p.noise_color.value());
-        rp.noise_level   = p.noise_level.smoothed.next();
-        rp.noise_tone_hz = p.noise_tone.smoothed.next();
+        rp.noise_level   = p.noise_level.smoothed.next_step(steps);
+        rp.noise_tone_hz = p.noise_tone.smoothed.next_step(steps);
         // Amplitude ADSR (ms -> s)
-        rp.amp_attack_s  = p.amp_attack.smoothed.next()  / 1000.0;
-        rp.amp_decay_s   = p.amp_decay.smoothed.next()   / 1000.0;
-        rp.amp_sustain   = p.amp_sustain.smoothed.next();
-        rp.amp_release_s = p.amp_release.smoothed.next() / 1000.0;
+        rp.amp_attack_s  = p.amp_attack.smoothed.next_step(steps)  / 1000.0;
+        rp.amp_decay_s   = p.amp_decay.smoothed.next_step(steps)   / 1000.0;
+        rp.amp_sustain   = p.amp_sustain.smoothed.next_step(steps);
+        rp.amp_release_s = p.amp_release.smoothed.next_step(steps) / 1000.0;
         // Mod envelope
-        rp.mod_env_attack_s  = p.mod_env_attack.smoothed.next()  / 1000.0;
-        rp.mod_env_decay_s   = p.mod_env_decay.smoothed.next()   / 1000.0;
-        rp.mod_env_sustain   = p.mod_env_sustain.smoothed.next();
-        rp.mod_env_release_s = p.mod_env_release.smoothed.next() / 1000.0;
-        rp.mod_env_depth     = p.mod_env_depth.smoothed.next();
+        rp.mod_env_attack_s  = p.mod_env_attack.smoothed.next_step(steps)  / 1000.0;
+        rp.mod_env_decay_s   = p.mod_env_decay.smoothed.next_step(steps)   / 1000.0;
+        rp.mod_env_sustain   = p.mod_env_sustain.smoothed.next_step(steps);
+        rp.mod_env_release_s = p.mod_env_release.smoothed.next_step(steps) / 1000.0;
+        rp.mod_env_depth     = p.mod_env_depth.smoothed.next_step(steps);
         rp.mod_env_target    = mod_target_from_param(p.mod_env_target.value());
         // LFO 1
         rp.lfo1_shape     = lfo_shape_from_param(p.lfo1_shape.value());
-        rp.lfo1_rate      = p.lfo1_rate.smoothed.next();
-        rp.lfo1_depth     = p.lfo1_depth.smoothed.next();
+        rp.lfo1_rate      = p.lfo1_rate.smoothed.next_step(steps);
+        rp.lfo1_depth     = p.lfo1_depth.smoothed.next_step(steps);
         rp.lfo1_target    = mod_target_from_param(p.lfo1_target.value());
         rp.lfo1_retrigger = p.lfo1_retrigger.value();
         // LFO 2
         rp.lfo2_shape     = lfo_shape_from_param(p.lfo2_shape.value());
-        rp.lfo2_rate      = p.lfo2_rate.smoothed.next();
-        rp.lfo2_depth     = p.lfo2_depth.smoothed.next();
+        rp.lfo2_rate      = p.lfo2_rate.smoothed.next_step(steps);
+        rp.lfo2_depth     = p.lfo2_depth.smoothed.next_step(steps);
         rp.lfo2_target    = mod_target_from_param(p.lfo2_target.value());
         rp.lfo2_retrigger = p.lfo2_retrigger.value();
         // Velocity mod
-        rp.vel_mod_depth  = p.vel_mod_depth.smoothed.next();
+        rp.vel_mod_depth  = p.vel_mod_depth.smoothed.next_step(steps);
         rp.vel_mod_target = mod_target_from_param(p.vel_mod_target.value());
         // Filter
         rp.filter_active    = p.filter_active.value();
@@ -1649,16 +1689,16 @@ impl PolytronSynth {
         rp.filter_position  = p.filter_position.value();
         rp.filter_type      = p.filter_type.value();
         rp.filter_style     = p.filter_style.value();
-        rp.filter_cutoff    = p.filter_cutoff.smoothed.next();
-        rp.filter_resonance = p.filter_resonance.smoothed.next();
-        rp.filter_drive     = p.filter_drive.smoothed.next();
-        rp.filter_key_track = p.filter_key_track.smoothed.next();
-        rp.filter_wet       = p.filter_wet_dry.smoothed.next();
-        rp.filter_env_amount    = p.filter_env_amount.smoothed.next();
-        rp.filter_env_attack_s  = p.filter_env_attack.smoothed.next()  / 1000.0;
-        rp.filter_env_decay_s   = p.filter_env_decay.smoothed.next()   / 1000.0;
-        rp.filter_env_sustain   = p.filter_env_sustain.smoothed.next();
-        rp.filter_env_release_s = p.filter_env_release.smoothed.next() / 1000.0;
+        rp.filter_cutoff    = p.filter_cutoff.smoothed.next_step(steps);
+        rp.filter_resonance = p.filter_resonance.smoothed.next_step(steps);
+        rp.filter_drive     = p.filter_drive.smoothed.next_step(steps);
+        rp.filter_key_track = p.filter_key_track.smoothed.next_step(steps);
+        rp.filter_wet       = p.filter_wet_dry.smoothed.next_step(steps);
+        rp.filter_env_amount    = p.filter_env_amount.smoothed.next_step(steps);
+        rp.filter_env_attack_s  = p.filter_env_attack.smoothed.next_step(steps)  / 1000.0;
+        rp.filter_env_decay_s   = p.filter_env_decay.smoothed.next_step(steps)   / 1000.0;
+        rp.filter_env_sustain   = p.filter_env_sustain.smoothed.next_step(steps);
+        rp.filter_env_release_s = p.filter_env_release.smoothed.next_step(steps) / 1000.0;
     }
     /// Dispatch a single MIDI event to the voice pool or internal state.
     fn handle_midi_event(&mut self, event: NoteEvent<()>) {
