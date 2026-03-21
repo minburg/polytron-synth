@@ -37,9 +37,9 @@ pub const COMFORTAA_LIGHT_TTF: &[u8] = include_bytes!("resource/fonts/Comfortaa-
 pub const COMFORTAA: &str = "Comfortaa";
 
 const BG_IMAGE_BYTES: &[u8] =
-    include_bytes!("resource/images/kick_background_tint_cropped.png");
-const POTI_3_IMAGE_BYTES: &[u8] =
-    include_bytes!("resource/images/poti_3_fixed_small.png");
+    include_bytes!("resource/images/kick_background_tint_cropped_2.png");
+const POTI_2_IMAGE_BYTES: &[u8] =
+    include_bytes!("resource/images/poti_2_fixed_small.png");
 const POTI_1_IMAGE_BYTES: &[u8] =
     include_bytes!("resource/images/poti_1_fixed_small.png");
 const INSTA_ICON_BYTES: &[u8] =
@@ -64,7 +64,7 @@ pub(crate) fn create(
         cx.set_default_font(&[COMFORTAA]);
 
         load_image_asset(cx, "background_image.png", BG_IMAGE_BYTES);
-        load_image_asset(cx, "poti_3_fixed_small.png", POTI_3_IMAGE_BYTES);
+        load_image_asset(cx, "poti_2_fixed_small.png", POTI_2_IMAGE_BYTES);
         load_image_asset(cx, "poti_1_fixed_small.png", POTI_1_IMAGE_BYTES);
         load_image_asset(cx, "insta.png", INSTA_ICON_BYTES);
         load_image_asset(cx, "spotify.png", SPOTIFY_ICON_BYTES);

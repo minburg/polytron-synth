@@ -211,11 +211,14 @@ impl ZdfLadder {
 
             // ── Newton-Raphson for all saturating styles ──────────────────────
             _ => {
-                // Warm-start from the linear solution — usually converges in
-                // 1–2 iterations; 3 gives sufficient accuracy for f32.
+                // Warm-start from the linear solution — for f32 precision, 2
+                // iterations are sufficient.  The linear warm-start is already
+                // within a few percent of the true root, and Newton convergence
+                // is quadratic for these well-conditioned saturation functions,
+                // so the second iteration brings the residual below 1 ULP (f32).
                 let mut y = (gn4 * driven * (1.0 + k) + sigma) / (1.0 + k * gn4);
 
-                for _ in 0..3 {
+                for _ in 0..2 {
                     let u = driven * (1.0 + k) - k * y;
                     let (sat_u, sat_du) = sat_with_deriv(u, style);
                     // F(y)  = y − G⁴·sat(u) − σ

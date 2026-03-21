@@ -48,17 +48,18 @@ pub fn read_delayed(buf: &[f32], write_pos: usize, delay_samples: f32) -> f32 {
 /// `(driven, driven)` without touching the delay buffers.
 pub fn apply(
     sample_rate: f32,
-    driven: f32,
+    driven_l: f32,
+    driven_r: f32,
     corr_amount: f32,
     corrosion: &RefCell<CorrosionState>,
-    kick_params: &Arc<PolytronParams>,
+    polytron_params: &Arc<PolytronParams>,
 ) -> (f32, f32) {
     if corr_amount > 0.0 {
-        let corr_freq_norm = kick_params.corrosion_frequency.smoothed.next();
+        let corr_freq_norm = polytron_params.corrosion_frequency.smoothed.next();
         let corr_freq = log_scale(corr_freq_norm, 15.0, 22000.0);
-        let corr_width = kick_params.corrosion_width.smoothed.next();
-        let corr_blend = kick_params.corrosion_noise_blend.smoothed.next();
-        let corr_stereo = kick_params.corrosion_stereo.smoothed.next();
+        let corr_width = polytron_params.corrosion_width.smoothed.next();
+        let corr_blend = polytron_params.corrosion_noise_blend.smoothed.next();
+        let corr_stereo = polytron_params.corrosion_stereo.smoothed.next();
 
         const BASE_DELAY: f32 = 0.002;
         const MAX_MOD_DEPTH: f32 = 0.001;
@@ -116,8 +117,8 @@ pub fn apply(
 
             write_pos = state.write;
             let buf_len = state.buf_l.len();
-            state.buf_l[write_pos] = driven;
-            state.buf_r[write_pos] = driven;
+            state.buf_l[write_pos] = driven_l;
+            state.buf_r[write_pos] = driven_r;
 
             state.write = (write_pos + 1) % buf_len;
         }
@@ -128,6 +129,6 @@ pub fn apply(
 
         (read_l, read_r)
     } else {
-        (driven, driven)
+        (driven_l, driven_r)
     }
 }

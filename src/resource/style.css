@@ -1,63 +1,93 @@
 
+.header-title {
+    background-color: #614963;
+
+    color: #c6a863;
+    font-size: 35.0;
+    font-weight: bold;
+    font-family: "Comfortaa";
+}
+
+.main-gui {
+    /*background-color: #1e1e1e;*/
+    background-image: url("background_image.png");
+    background-size: cover;
+}
+
 .tab-bar {
     background-color: rgba(40, 12, 85, 0.11);
 
 }
 
 .global-class {
-    background-color: rgba(255, 181, 106, 0.8);
+    background-color: rgba(255, 181, 106, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .osc-class {
-    background-color: rgba(255, 106, 243, 0.8);
+    background-color: rgba(255, 106, 243, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .noise-class {
-    background-color: rgba(106, 255, 181, 0.8);
+    background-color: rgba(106, 255, 181, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .amp-class {
-    background-color: rgba(255, 181, 106, 0.8);
+    background-color: rgba(255, 181, 106, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .mod-class {
-    background-color: rgba(111, 106, 255, 0.8);
+    background-color: rgba(111, 106, 255, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .lfo1-class {
-    background-color: rgba(255, 106, 163, 0.8);
+    background-color: rgba(255, 106, 163, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .lfo2-class {
-    background-color: rgba(255, 111, 106, 0.8);
+    background-color: rgba(255, 111, 106, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
 }
 
 .vel-mod-class {
-    background-color: rgba(106, 220, 255, 0.8);
+    background-color: rgba(106, 220, 255, 0);
     border-radius: 10px;
     border-width: 3px;
     border-color: rgb(126, 126, 126);
+}
+
+
+.vu-meter {
+    background-color: rgba(229, 27, 237, 0.47);
+    color: #fdc649;
+    font-size: 18.0;
+    font-family: "Comfortaa";
+}
+
+.vu-meter-no-text {
+    background-color: rgba(255, 104, 185, 0.64);
+    color: rgba(195, 255, 13, 0);
+    font-size: 18.0;
+    font-family: "Comfortaa";
 }
 
 
@@ -65,7 +95,7 @@
     width: 100%;
     height: 100%;
     background-color: rgba(123, 20, 152, 0);
-    background-image: url("poti_3_fixed_small.png");
+    background-image: url("poti_2_fixed_small.png");
     background-size: cover;
 }
 
@@ -78,7 +108,7 @@
 }
 
 .single-knob-label {
-    color: #000000;
+    color: #9ff18d;
     font-size: 15.0;
     font-family: "Comfortaa";
 }

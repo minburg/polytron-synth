@@ -50,29 +50,30 @@ impl Model for TabState {
 const K: f32 = 64.0;
 
 fn section_label(cx: &mut Context, title: &'static str) {
-    Label::new(cx, title).class("section-header");
+    Label::new(cx, title)
+        .class("section-header")
+        .left(Stretch(1.0))
+        .right(Stretch(1.0));
 }
 
 // ── Preset header (always visible) ────────────────────────────────────────────
 
 pub fn build_preset_header(cx: &mut Context) {
     HStack::new(cx, |cx| {
-        Label::new(cx, "Bank:");
+        Label::new(cx, "Bank:").width(Stretch(0.2));
         PickList::new(cx, Data::bank_names, Data::selected_bank, true)
-            .on_select(|cx, idx| cx.emit(PresetEvent::SelectBank(idx)));
+            .on_select(|cx, idx| cx.emit(PresetEvent::SelectBank(idx)))
+            .width(Stretch(0.3));
 
-        Label::new(cx, "Cat:");
+        Label::new(cx, "Category:").width(Stretch(0.2));
         PickList::new(cx, Data::category_names, Data::selected_category, true)
-            .on_select(|cx, idx| cx.emit(PresetEvent::SelectCategory(idx)));
+            .on_select(|cx, idx| cx.emit(PresetEvent::SelectCategory(idx)))
+            .width(Stretch(0.3));
 
         PickList::new(cx, Data::preset_names, Data::selected_preset, true)
-            .on_select(|cx, idx| cx.emit(PresetEvent::SelectPreset(idx)));
+            .on_select(|cx, idx| cx.emit(PresetEvent::SelectPreset(idx)))
+            .width(Stretch(0.7));
 
-        Button::new(
-            cx,
-            |cx| cx.emit(PresetEvent::LoadSelection),
-            |cx| Label::new(cx, "Load"),
-        );
         Button::new(
             cx,
             |cx| cx.emit(PresetEvent::SaveToFile),
@@ -81,11 +82,14 @@ pub fn build_preset_header(cx: &mut Context) {
         Button::new(
             cx,
             |cx| cx.emit(PresetEvent::LoadFromFile),
-            |cx| Label::new(cx, "Open"),
+            |cx| Label::new(cx, "Open Preset"),
         );
     })
     .height(Stretch(0.05))
+    .left(Stretch(0.01))
+    .right(Stretch(0.01))
     .class("preset-header")
+    .child_space(Stretch(1.0))
     .col_between(Pixels(6.0));
 }
 
@@ -94,9 +98,6 @@ pub fn build_preset_header(cx: &mut Context) {
 fn build_synth_tab(cx: &mut Context) {
     VStack::new(cx, |cx| {
         // ── Global ──────────────────────────────────────────────────────────
-        Label::new(cx, "Global")
-            .class("section-header")
-            .height(Stretch(0.05));
         HStack::new(cx, |cx| {
             SingleKnob::new(
                 cx,
@@ -609,7 +610,10 @@ fn build_synth_tab(cx: &mut Context) {
         .height(Stretch(0.2));
     })
     .row_between(Pixels(8.0))
-    .height(Stretch(2.0));
+    .height(Stretch(2.0))
+    .left(Stretch(0.01))
+    .right(Stretch(0.01))
+    .bottom(Stretch(0.03));
 }
 
 // ── FX TAB ────────────────────────────────────────────────────────────────────
@@ -834,6 +838,9 @@ fn build_fx_tab(cx: &mut Context) {
         .col_between(Pixels(16.0));
     })
     .row_between(Pixels(8.0))
+    .height(Stretch(2.0))
+    .left(Stretch(0.01))
+    .right(Stretch(0.01))
     .height(Stretch(2.0));
 }
 
@@ -845,9 +852,11 @@ pub fn build_main_layout(params: &Arc<PolytronParams>, cx: &mut Context) {
 
     VStack::new(cx, |cx| {
         // ── Title ────────────────────────────────────────────────────────────
-        Label::new(cx, "POLYTRON")
-            .class("plugin-title")
-            .height(Stretch(0.05));
+        Label::new(cx, "POLYTRON Synth by Convolution")
+            .class("header-title")
+            .height(Stretch(0.08))
+            .left(Stretch(1.0))
+            .right(Stretch(1.0));
 
         // ── Always-visible: Preset header ────────────────────────────────────
         build_preset_header(cx);
@@ -860,16 +869,20 @@ pub fn build_main_layout(params: &Arc<PolytronParams>, cx: &mut Context) {
                     .map(|a: &Arc<AtomicF32>| util::gain_to_db(a.load(Ordering::Relaxed))),
                 Some(Duration::from_millis(600)),
                 false,
-            );
+            )
+            .class("vu-meter-no-text");
             MyPeakMeter::new(
                 cx,
                 Data::peak_meter_r
                     .map(|a: &Arc<AtomicF32>| util::gain_to_db(a.load(Ordering::Relaxed))),
                 Some(Duration::from_millis(600)),
                 true,
-            );
+            )
+            .class("vu-meter-no-text");
         })
         .class("meter-row")
+        .left(Stretch(0.01))
+        .right(Stretch(0.01))
         .col_between(Pixels(8.0))
         .height(Stretch(0.05));
 
@@ -881,7 +894,8 @@ pub fn build_main_layout(params: &Arc<PolytronParams>, cx: &mut Context) {
                 |cx| Label::new(cx, "SYNTH"),
             )
             .toggle_class("tab-active", TabState::active_tab.map(|t| *t == 0))
-            .class("tab-button");
+            .class("tab-button")
+            .left(Stretch(1.0));
 
             Button::new(
                 cx,
@@ -893,7 +907,11 @@ pub fn build_main_layout(params: &Arc<PolytronParams>, cx: &mut Context) {
         })
         .class("tab-bar")
         .col_between(Pixels(4.0))
+        .left(Stretch(0.01))
+        .right(Stretch(0.01))
         .height(Stretch(0.05));
+
+        // main-gui
 
         // ── Tab content — rebuilt reactively when the active tab changes ──────
         Binding::new(cx, TabState::active_tab, |cx, tab_lens| {
@@ -903,5 +921,6 @@ pub fn build_main_layout(params: &Arc<PolytronParams>, cx: &mut Context) {
             }
         });
     })
+    .class("main-gui")
     .row_between(Pixels(8.0));
 }

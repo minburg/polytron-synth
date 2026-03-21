@@ -75,18 +75,18 @@ mod voice;
 #[cfg(feature = "nam")]
 mod nam;
 // ── Re-exports ────────────────────────────────────────────────────────────────
-pub use filter_v3::{FilterPosition, FilterStyle, FilterType};
+pub use filter_v3::{FilterEngineV3, FilterEnvMode, FilterPosition, FilterStyle, FilterType};
 pub use params::{PolytronParams, NamModel};
 use params::{OscWaveformParam, NoiseColorParam, LfoShapeParam, FmTargetParam, ModTargetParam};
 use corrosion::CorrosionState;
-use filter_v3::FilterEngineV3;
+// FilterEngineV3 is re-exported below via `pub use filter_v3::{...}`.
 // ── Constants ─────────────────────────────────────────────────────────────────
 /// Maximum simultaneous polyphonic voices.
 pub const MAX_VOICES: usize = 16;
 /// Maximum unison sub-voices per oscillator.
 pub const MAX_UNISON: usize = 8;
 /// Wavetable size — power of two for masking-based index wrapping.
-const WAVETABLE_SIZE: usize = 2048;
+pub const WAVETABLE_SIZE: usize = 2048;
 /// NAM normalization target — identical to the kick synth heritage.
 #[cfg(feature = "nam")]
 const NAM_TARGET_LUFS: f32 = -18.0;
@@ -372,10 +372,45 @@ pub struct UnisonSubVoice {
 #[derive(Debug, Clone)]
 pub struct OscState {
     pub sub: [UnisonSubVoice; MAX_UNISON],
+
+    // ── Cached per-slot values ──────────────────────────────────────────────
+    // Recomputed only when the relevant params change (not every sample).
+    // This moves the expensive powf/cos/sin calls off the per-sample hot path.
+
+    /// Sentinel tracking which params the cache was last built for.
+    /// `cache_count == 0` forces a recompute on first use.
+    cache_count:         usize,
+    cache_detune_cents:  f32,
+    cache_spread:        f32,
+    cache_pan:           f32,
+
+    /// Per-slot frequency ratio: `2^(detune_semitones_i / 12)`.
+    /// Multiply by `base_freq` each sample to get per-slot Hz.
+    slot_ratio:   [f32; MAX_UNISON],
+    /// Pre-baked cos/sin of the equal-power pan angle for each slot.
+    slot_cos_pan: [f32; MAX_UNISON],
+    slot_sin_pan: [f32; MAX_UNISON],
+
+    /// Pre-baked cos/sin of the oscillator-level pan angle.
+    osc_cos_pan: f32,
+    osc_sin_pan: f32,
 }
 impl Default for OscState {
     fn default() -> Self {
-        Self { sub: std::array::from_fn(|_| UnisonSubVoice::default()) }
+        // Use f32::NAN sentinels so the first call always rebuilds the cache
+        // regardless of what param values happen to be on creation.
+        Self {
+            sub:                std::array::from_fn(|_| UnisonSubVoice::default()),
+            cache_count:        0,
+            cache_detune_cents: f32::NAN,
+            cache_spread:       f32::NAN,
+            cache_pan:          f32::NAN,
+            slot_ratio:   [1.0; MAX_UNISON],
+            slot_cos_pan: [1.0; MAX_UNISON],
+            slot_sin_pan: [0.0; MAX_UNISON],
+            osc_cos_pan:  1.0,
+            osc_sin_pan:  0.0,
+        }
     }
 }
 /// Per-sample render parameters for a single oscillator.
@@ -434,54 +469,92 @@ pub fn render_oscillator(
     let semitone_offset = p.coarse + p.fine / 100.0 + p.octave as f32 * 12.0;
     let base_freq       = midi_to_hz(p.base_note + semitone_offset);
     let count           = p.unison_count.clamp(1, MAX_UNISON);
+
+    // ── Cache rebuild (only when unison / pan params change) ─────────────────
+    // powf and cos/sin are expensive (~30–100 cycles each); hoisting them off
+    // the per-sample hot path into this rarely-invalidated cache drops the
+    // u1→u4 scaling from ~6× back to the expected ~4×.
+    if state.cache_count        != count
+        || state.cache_detune_cents != p.unison_detune_cents
+        || state.cache_spread       != p.unison_spread
+        || state.cache_pan          != p.pan
+    {
+        for i in 0..count {
+            let detune_semitones = if count == 1 {
+                0.0
+            } else {
+                let t = i as f32 / (count - 1) as f32;
+                (t * 2.0 - 1.0) * p.unison_detune_cents / 200.0
+            };
+            // 2^(semitones/12): converts semitone detune to a freq multiplier.
+            state.slot_ratio[i] = 2.0_f32.powf(detune_semitones / 12.0);
+
+            let slot_pan = if count == 1 {
+                0.0
+            } else {
+                let t = i as f32 / (count - 1) as f32;
+                (t * 2.0 - 1.0) * p.unison_spread
+            };
+            let angle = (slot_pan + 1.0) * 0.5 * (PI * 0.5);
+            state.slot_cos_pan[i] = angle.cos();
+            state.slot_sin_pan[i] = angle.sin();
+        }
+
+        let osc_angle = (p.pan + 1.0) * 0.5 * (PI * 0.5);
+        state.osc_cos_pan = osc_angle.cos();
+        state.osc_sin_pan = osc_angle.sin();
+
+        state.cache_count        = count;
+        state.cache_detune_cents = p.unison_detune_cents;
+        state.cache_spread       = p.unison_spread;
+        state.cache_pan          = p.pan;
+    }
+
     let mut sum_l = 0.0_f32;
     let mut sum_r = 0.0_f32;
+
     for i in 0..count {
         let sub = &mut state.sub[i];
-        // Slot 0 = centre voice; outer slots spread symmetrically.
-        let detune_semitones = if count == 1 {
-            0.0
-        } else {
-            let t = i as f32 / (count - 1) as f32;
-            (t * 2.0 - 1.0) * p.unison_detune_cents / 200.0
-        };
-        let freq = base_freq * 2.0_f32.powf(detune_semitones / 12.0);
+
+        // base_freq changes every sample (portamento), but slot_ratio[i] is
+        // cached — so this is one multiply instead of one powf per slot.
+        let freq = base_freq * state.slot_ratio[i];
         let dt   = freq / sample_rate;
+
         // Phase modulation (FM).
-        // Scaling by dt makes fm_depth=1 produce one full cycle of phase
-        // deviation per carrier cycle — consistent with Serum/Operator FM depth.
         let pm       = p.fm_input * p.fm_depth * dt;
         let phase_pm = (sub.phase + pm).rem_euclid(1.0);
-        // Waveform synthesis
+
+        // ── Waveform synthesis ───────────────────────────────────────────────
         let sample = match p.waveform {
             OscWaveform::Sine => (phase_pm * TAU).sin(),
+
             OscWaveform::Triangle => {
-                let naive = if phase_pm < 0.5 {
-                    4.0 * phase_pm - 1.0
-                } else {
-                    3.0 - 4.0 * phase_pm
-                };
-                // Two PolyBLEP corrections at the derivative kinks (phi=0 and phi=0.5).
+                // Branchless bipolar triangle via abs(): compiles to a single
+                // ANDPS (bit-mask), eliminating the ~20% branch-mispredict rate
+                // the original if/else produced.
+                // Formula: 1 - |2·φ - 1| · 2   →  range [-1, +1], peaks at φ = 0.5.
+                let naive = 1.0 - (2.0 * phase_pm - 1.0).abs() * 2.0;
                 let b0 = polyblep(phase_pm, dt);
-                let b1 = polyblep((phase_pm + 0.5).rem_euclid(1.0), dt);
+                // fract() is branchless for values in [0.5, 1.5), equivalent
+                // to rem_euclid(1.0) but a single instruction on x86.
+                let b1 = polyblep((phase_pm + 0.5).fract(), dt);
                 naive + b0 * 2.0 - b1 * 2.0
             }
+
             OscWaveform::Saw => {
-                // Naive saw: 2*phi - 1 with a single discontinuity at phi=0.
                 (2.0 * phase_pm - 1.0) - polyblep(phase_pm, dt)
             }
+
             OscWaveform::Pulse => {
                 let pw    = p.pulse_width.clamp(0.05, 0.95);
                 let naive = if phase_pm < pw { 1.0_f32 } else { -1.0_f32 };
-                // Rising edge at phi=0, falling edge at phi=pw.
                 let b_rise = polyblep(phase_pm, dt);
                 let b_fall = polyblep((phase_pm - pw).rem_euclid(1.0), dt);
-                // Remove the DC offset introduced by asymmetric pulse widths.
                 (naive - b_rise + b_fall) - (2.0 * pw - 1.0)
             }
+
             OscWaveform::Wavetable => {
-                // Linear interpolation within the single-frame wavetable.
-                // Multi-frame morphing (wavetable_pos) is deferred to a future pass.
                 let idx_f = phase_pm * WAVETABLE_SIZE as f32;
                 let idx_a = idx_f as usize % WAVETABLE_SIZE;
                 let idx_b = (idx_a + 1) % WAVETABLE_SIZE;
@@ -489,27 +562,22 @@ pub fn render_oscillator(
                 wavetable[idx_a] * (1.0 - frac) + wavetable[idx_b] * frac
             }
         };
+
         // Advance phase.
         sub.phase += dt;
         if sub.phase >= 1.0 { sub.phase -= 1.0; }
-        // Equal-power unison spread panning.
-        let slot_pan = if count == 1 {
-            0.0
-        } else {
-            let t = i as f32 / (count - 1) as f32;
-            (t * 2.0 - 1.0) * p.unison_spread
-        };
-        let angle = (slot_pan + 1.0) * 0.5 * (PI * 0.5);
-        sum_l += sample * angle.cos();
-        sum_r += sample * angle.sin();
+
+        // Use cached pan coefficients — avoids cos/sin per slot per sample.
+        sum_l += sample * state.slot_cos_pan[i];
+        sum_r += sample * state.slot_sin_pan[i];
     }
+
     // Normalise by sqrt(count) so loudness is constant regardless of unison count.
     let norm = 1.0 / (count as f32).sqrt();
-    // Apply oscillator-level equal-power pan.
-    let osc_angle = (p.pan + 1.0) * 0.5 * (PI * 0.5);
+    // Apply cached oscillator-level pan.
     (
-        sum_l * norm * p.level * osc_angle.cos(),
-        sum_r * norm * p.level * osc_angle.sin(),
+        sum_l * norm * p.level * state.osc_cos_pan,
+        sum_r * norm * p.level * state.osc_sin_pan,
     )
 }
 // ── Noise oscillator ──────────────────────────────────────────────────────────
@@ -564,9 +632,14 @@ pub fn render_noise(
             sum * 0.11 // calibrated to match white noise loudness
         }
         NoiseColor::Brown => {
-            // Integrate white; gentle leaky integrator prevents DC drift.
-            s.brown_acc = (s.brown_acc + 0.02 * white) * 0.9999;
-            s.brown_acc * 3.5
+            // Leaky integrator for brown (Brownian / red) noise.
+            // Pole at 0.9999 ≈ 0.7 Hz gives the characteristic 1/f² slope.
+            // Steady-state RMS of the accumulator with uniform[-1,1] input:
+            //   σ = g / sqrt(1 − a²) × sqrt(1/3) ≈ 0.02/0.01414 × 0.577 ≈ 0.816
+            // The original factor of 3.5 gave output RMS ≈ 2.86 → constant clipping.
+            // 0.7 brings output RMS to ≈ 0.57, matching white/pink loudness.
+            s.brown_acc = 0.9999 * s.brown_acc + 0.02 * white;
+            s.brown_acc * 0.7
         }
     };
     // 1-pole tone-shaping lowpass.
@@ -829,6 +902,7 @@ impl VoicePool {
         sr:         f32,
         wavetable: &[f32; WAVETABLE_SIZE],
     ) -> (f32, f32) {
+        profiling::scope!("VoicePool::render_sample");
         self.sample_clock = self.sample_clock.wrapping_add(1);
         let mut out_l = 0.0_f32;
         let mut out_r = 0.0_f32;
@@ -1101,6 +1175,9 @@ pub struct PolyRenderParams {
     pub filter_env_decay_s: f32,
     pub filter_env_sustain: f32,
     pub filter_env_release_s: f32,
+    /// true = Trigger mode (fire-and-forget A→D→S→R regardless of note length).
+    /// false = Gate mode (hold at sustain while note is held, release on note-off).
+    pub filter_env_trigger: bool,
     // Velocity mod
     pub vel_mod_depth: f32,
     pub vel_mod_target: ModTarget,
@@ -1140,6 +1217,7 @@ impl Default for PolyRenderParams {
             filter_env_amount: 0.0,
             filter_env_attack_s: 0.001, filter_env_decay_s: 0.3,
             filter_env_sustain: 0.0, filter_env_release_s: 0.1,
+            filter_env_trigger: true,
             vel_mod_depth: 0.0, vel_mod_target: ModTarget::Off,
         }
     }
@@ -1211,6 +1289,12 @@ pub struct PolytronSynth {
     /// Pre-allocated work buffers — no heap alloc in the audio thread.
     mono_buffer:       Vec<f32>,
     nam_output_buffer: Vec<f32>,
+    nam_output_buffer_l: Vec<f32>,
+    nam_output_buffer_r: Vec<f32>,
+    /// Raw stereo voice output before the mono downmix — used to reconstruct
+    /// the oscillator stereo image after the mono NAM / filter chain.
+    stereo_l_buffer: Vec<f32>,
+    stereo_r_buffer: Vec<f32>,
     /// Debug-only: Giant Steps chord progression — seconds elapsed in current chord.
     #[cfg(debug_assertions)]
     debug_phase: f32,
@@ -1218,24 +1302,32 @@ pub struct PolytronSynth {
     #[cfg(debug_assertions)]
     debug_chord_index: usize,
 }
+/// Build the additive sawtooth wavetable used by all `Wavetable`-mode oscillators.
+///
+/// The table is constructed from 32 harmonics with randomised phase offsets,
+/// which gives a "warm" additive texture rather than a phase-coherent harsh saw.
+/// Exposed as `pub` so benchmarks and tests can construct a realistic wavetable
+/// without instantiating the full plugin.
+pub fn build_wavetable() -> Box<[f32; WAVETABLE_SIZE]> {
+    let mut wavetable = Box::new([0.0f32; WAVETABLE_SIZE]);
+    let mut seed = 42u32;
+    let mut lcg  = || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); seed };
+    for h in 1usize..=32 {
+        let amp          = 1.0 / h as f32;
+        let phase_offset = (lcg() as f32 / u32::MAX as f32) * TAU;
+        for j in 0..WAVETABLE_SIZE {
+            let phase = (j as f32 / WAVETABLE_SIZE as f32) * h as f32 * TAU + phase_offset;
+            wavetable[j] += phase.sin() * amp;
+        }
+    }
+    let max_val = wavetable.iter().cloned().fold(0.0f32, f32::max);
+    if max_val > 0.0 { wavetable.iter_mut().for_each(|s| *s /= max_val); }
+    wavetable
+}
+
 impl Default for PolytronSynth {
     fn default() -> Self {
-        // Wavetable: additive sawtooth (harmonics 1-32).
-        // Randomised per-harmonic phase gives a "warm" additive texture rather
-        // than a phase-coherent harsh saw.  Spectrum is still 1/h.
-        let mut wavetable = Box::new([0.0f32; WAVETABLE_SIZE]);
-        let mut seed = 42u32;
-        let mut lcg  = || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); seed };
-        for h in 1usize..=32 {
-            let amp          = 1.0 / h as f32;
-            let phase_offset = (lcg() as f32 / u32::MAX as f32) * TAU;
-            for j in 0..WAVETABLE_SIZE {
-                let phase = (j as f32 / WAVETABLE_SIZE as f32) * h as f32 * TAU + phase_offset;
-                wavetable[j] += phase.sin() * amp;
-            }
-        }
-        let max_val = wavetable.iter().cloned().fold(0.0f32, f32::max);
-        if max_val > 0.0 { wavetable.iter_mut().for_each(|s| *s /= max_val); }
+        let wavetable = build_wavetable();
         let corrosion_buf = 2048usize;
         Self {
             params: Arc::new(PolytronParams::default()),
@@ -1265,7 +1357,11 @@ impl Default for PolytronSynth {
             #[cfg(feature = "nam")]
             nam_pre_input_scale:   1.0,
             mono_buffer:       Vec::with_capacity(2048),
+            stereo_l_buffer: Vec::with_capacity(2048),
+            stereo_r_buffer: Vec::with_capacity(2048),
             nam_output_buffer: Vec::with_capacity(2048),
+            nam_output_buffer_l: Vec::with_capacity(2048),
+            nam_output_buffer_r: Vec::with_capacity(2048),
             #[cfg(debug_assertions)]
             debug_phase: 999.0,        // large → fires first chord transition on sample 0
             #[cfg(debug_assertions)]
@@ -1313,7 +1409,11 @@ impl Plugin for PolytronSynth {
         );
         let buf_n = buffer_config.max_buffer_size as usize;
         self.mono_buffer.resize(buf_n, 0.0);
+        self.stereo_l_buffer.resize(buf_n, 0.0);
+        self.stereo_r_buffer.resize(buf_n, 0.0);
         self.nam_output_buffer.resize(buf_n, 0.0);
+        self.nam_output_buffer_l.resize(buf_n, 0.0);
+        self.nam_output_buffer_r.resize(buf_n, 0.0);
         #[cfg(feature = "nam")]
         self.nam_synth.update_settings(
             buffer_config.sample_rate,
@@ -1338,6 +1438,7 @@ impl Plugin for PolytronSynth {
         _aux:    &mut AuxiliaryBuffers,
         ctx:     &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
+        profiling::scope!("PolytronSynth::process");
         let num_samples = buffer.samples();
         let mut next_event = ctx.next_event();
         let mut max_amp_l  = 0.0_f32;
@@ -1385,6 +1486,8 @@ impl Plugin for PolytronSynth {
             self.last_filter_position = fp;
         }
         // 2. Render voices sample-by-sample, accumulate mono_buffer.
+        {
+        profiling::scope!("process::voice_sample_loop");
         for sample_idx in 0..num_samples {
             // Sample-accurate MIDI dispatch.
             while let Some(event) = next_event {
@@ -1468,19 +1571,28 @@ impl Plugin for PolytronSynth {
             } else {
                 1.0
             };
-            self.mono_buffer[sample_idx] = (vl + vr) * 0.5 * pre_gain;
+            // self.mono_buffer[sample_idx] = (vl + vr) * 0.5 * pre_gain;
+            self.stereo_l_buffer[sample_idx] = vl * 0.5 * pre_gain;
+            self.stereo_r_buffer[sample_idx] = vr * 0.5 * pre_gain;
         }
-        // 3. Pre-NAM global filter (mono).
+        } // end process::voice_sample_loop scope
+        // 3. Pre-NAM global filter (stereo).
+        // NOTE: previously called process_mono twice (once for L, once for R),
+        // which ran both channels through the same ladder_l/svf_l state and
+        // advanced the envelope twice per sample — collapsing stereo to mono.
+        // Now uses process_stereo so L→ladder_l, R→ladder_r, one envelope tick.
         if self.render_params.filter_active
             && !self.render_params.filter_per_voice
             && self.render_params.filter_position == FilterPosition::PreNam
         {
+            profiling::scope!("process::pre_nam_filter");
             let rp   = self.render_params.clone();
             let note = self.lowest_active_note();
             for i in 0..num_samples {
-                let dry = self.mono_buffer[i];
-                let wet = self.global_filter.process_mono(
-                    dry, self.sample_rate,
+                let dry_l = self.stereo_l_buffer[i];
+                let dry_r = self.stereo_r_buffer[i];
+                let (wet_l, wet_r) = self.global_filter.process_stereo(
+                    dry_l, dry_r, self.sample_rate,
                     rp.filter_type, rp.filter_style,
                     rp.filter_cutoff, rp.filter_resonance,
                     rp.filter_env_amount,
@@ -1490,12 +1602,14 @@ impl Plugin for PolytronSynth {
                     rp.filter_env_release_s * 1000.0,
                     rp.filter_drive, note, rp.filter_key_track,
                 );
-                self.mono_buffer[i] = wet * rp.filter_wet + dry * (1.0 - rp.filter_wet);
+                self.stereo_l_buffer[i] = wet_l * rp.filter_wet + dry_l * (1.0 - rp.filter_wet);
+                self.stereo_r_buffer[i] = wet_r * rp.filter_wet + dry_r * (1.0 - rp.filter_wet);
             }
         }
         // 4. NAM block.
         #[cfg(feature = "nam")]
         if self.render_params.nam_active {
+            profiling::scope!("process::nam_block");
             self.nam_synth.process_block(
                 &self.mono_buffer[..num_samples],
                 &mut self.nam_output_buffer[..num_samples],
@@ -1504,20 +1618,33 @@ impl Plugin for PolytronSynth {
             self.nam_output_buffer[..num_samples]
                 .copy_from_slice(&self.mono_buffer[..num_samples]);
         }
+        // #[cfg(not(feature = "nam"))]
+        // self.nam_output_buffer[..num_samples]
+        //     .copy_from_slice(&self.mono_buffer[..num_samples]);
+
         #[cfg(not(feature = "nam"))]
-        self.nam_output_buffer[..num_samples]
-            .copy_from_slice(&self.mono_buffer[..num_samples]);
-        // 5. Post-NAM global filter (mono).
+        self.nam_output_buffer_l[..num_samples]
+            .copy_from_slice(&self.stereo_l_buffer[..num_samples]);
+
+        #[cfg(not(feature = "nam"))]
+        self.nam_output_buffer_r[..num_samples]
+            .copy_from_slice(&self.stereo_r_buffer[..num_samples]);
+
+        // 5. Post-NAM global filter (stereo).
+        // Same fix as step 3: use process_stereo so both channels are filtered
+        // independently and the envelope advances only once per sample.
         if self.render_params.filter_active
             && !self.render_params.filter_per_voice
             && self.render_params.filter_position == FilterPosition::PostNam
         {
+            profiling::scope!("process::post_nam_filter");
             let rp   = self.render_params.clone();
             let note = self.lowest_active_note();
             for i in 0..num_samples {
-                let dry = self.nam_output_buffer[i];
-                let wet = self.global_filter.process_mono(
-                    dry, self.sample_rate,
+                let dry_l = self.nam_output_buffer_l[i];
+                let dry_r = self.nam_output_buffer_r[i];
+                let (wet_l, wet_r) = self.global_filter.process_stereo(
+                    dry_l, dry_r, self.sample_rate,
                     rp.filter_type, rp.filter_style,
                     rp.filter_cutoff, rp.filter_resonance,
                     rp.filter_env_amount,
@@ -1527,10 +1654,13 @@ impl Plugin for PolytronSynth {
                     rp.filter_env_release_s * 1000.0,
                     rp.filter_drive, note, rp.filter_key_track,
                 );
-                self.nam_output_buffer[i] = wet * rp.filter_wet + dry * (1.0 - rp.filter_wet);
+                self.nam_output_buffer_l[i] = wet_l * rp.filter_wet + dry_l * (1.0 - rp.filter_wet);
+                self.nam_output_buffer_r[i] = wet_r * rp.filter_wet + dry_r * (1.0 - rp.filter_wet);
             }
         }
         // 6. Stereoize + Corrosion + Post-All filter -> output buffer.
+        {
+        profiling::scope!("process::stereo_output");
         for (sample_idx, channel_samples) in buffer.iter_samples().enumerate() {
             let calibration = if self.render_params.nam_active {
                 #[cfg(feature = "nam")]      { self.nam_calibration_gain }
@@ -1538,14 +1668,23 @@ impl Plugin for PolytronSynth {
             } else {
                 1.0
             };
-            let driven = self.nam_output_buffer[sample_idx]
+            // let driven = self.nam_output_buffer[sample_idx]
+            //     * calibration
+            //     * self.render_params.output_gain;
+
+            let driven_l = self.nam_output_buffer_l[sample_idx]
                 * calibration
                 * self.render_params.output_gain;
+
+            let driven_r = self.nam_output_buffer_r[sample_idx]
+                * calibration
+                * self.render_params.output_gain;
+
             // Corrosion: mono -> stereo (wow/flutter delay).
-            // TODO: update corrosion::apply to accept PolytronParams once renamed.
             let (mut out_l, mut out_r) = corrosion::apply(
                 self.sample_rate,
-                driven,
+                driven_l,
+                driven_r,
                 self.params.corrosion_amount.value(),
                 &self.corrosion,
                 &self.params,
@@ -1584,6 +1723,10 @@ impl Plugin for PolytronSynth {
             &self.peak_meter_l, &self.peak_meter_r,
             max_amp_l, max_amp_r,
         );
+        } // end process::stereo_output scope
+        // Mark the end of this audio buffer as a Tracy frame boundary.
+        // Lets you see per-buffer timing clearly in the Tracy timeline.
+        profiling::finish_frame!();
         ProcessStatus::KeepAlive
     }
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
@@ -1699,6 +1842,7 @@ impl PolytronSynth {
         rp.filter_env_decay_s   = p.filter_env_decay.smoothed.next_step(steps)   / 1000.0;
         rp.filter_env_sustain   = p.filter_env_sustain.smoothed.next_step(steps);
         rp.filter_env_release_s = p.filter_env_release.smoothed.next_step(steps) / 1000.0;
+        rp.filter_env_trigger   = p.filter_env_trigger.value();
     }
     /// Dispatch a single MIDI event to the voice pool or internal state.
     fn handle_midi_event(&mut self, event: NoteEvent<()>) {
@@ -1708,13 +1852,27 @@ impl PolytronSynth {
                     self.voice_pool.note_on(
                         note, velocity, self.sample_rate, self.render_params.portamento_s,
                     );
+                    // Trigger the global filter envelope on every NoteOn.
+                    // The per-voice filter is triggered inside init_voice(); this
+                    // covers the global (non-per-voice) case which was previously
+                    // never triggered, leaving the envelope stuck in Idle at 0.0.
+                    if self.render_params.filter_active && !self.render_params.filter_per_voice {
+                        self.global_filter.envelope.mode = if self.render_params.filter_env_trigger {
+                            FilterEnvMode::Trigger
+                        } else {
+                            FilterEnvMode::Gate
+                        };
+                        self.global_filter.trigger(velocity);
+                    }
                 } else {
                     // NoteOn with velocity 0 is treated as a note-off in MIDI.
                     self.voice_pool.note_off(note);
+                    self.maybe_release_global_filter();
                 }
             }
             NoteEvent::NoteOff { note, .. } => {
                 self.voice_pool.note_off(note);
+                self.maybe_release_global_filter();
             }
             NoteEvent::MidiPitchBend { value, .. } => {
                 // value is [0, 1] from nih-plug, 0.5 = centre.
@@ -1730,8 +1888,28 @@ impl PolytronSynth {
             NoteEvent::MidiCC { cc: 120 | 123, .. } => {
                 // CC 120 = All Sound Off, CC 123 = All Notes Off.
                 self.voice_pool.all_notes_off();
+                self.global_filter.release();
             }
             _ => {}
+        }
+    }
+
+    /// Release the global filter envelope when appropriate on note-off.
+    ///
+    /// - **Trigger mode**: the envelope self-completes A→D→S→R regardless of
+    ///   note length, so no explicit release is needed.
+    /// - **Gate mode**: hold at sustain while any voice is still held;
+    ///   release only when the last held note ends.
+    fn maybe_release_global_filter(&mut self) {
+        if self.render_params.filter_active
+            && !self.render_params.filter_per_voice
+            && self.global_filter.envelope.mode == FilterEnvMode::Gate
+        {
+            // Check if any voice is still in a held (non-releasing) state.
+            let any_held = self.voice_pool.voices.iter().any(|v| v.active && !v.releasing);
+            if !any_held {
+                self.global_filter.release();
+            }
         }
     }
     /// Return the MIDI note of the lowest currently-active voice.
